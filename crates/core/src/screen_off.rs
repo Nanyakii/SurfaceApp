@@ -90,6 +90,10 @@ pub struct AutomationSettings {
     pub macro_134_last_key: u8,
     /// VK da tecla de marcar posicao (trocavel; padrao F13)
     pub game_save_pos_vk: u32,
+    pub game_click_cursor_vk: u32,
+    pub game_click_pos_vk: u32,
+    pub game_silent_vk: u32,
+    pub game_macro_trigger_vk: u32,
 }
 
 /// Opcoes da tecla de marcar posicao: (VK, rotulo). F13 e o padrao porque nao
@@ -108,20 +112,50 @@ pub const SAVE_POS_KEYS: &[(u32, &str)] = &[
 ];
 pub const DEFAULT_SAVE_POS_VK: u32 = 0x7C; // F13
 
+/// Todas as teclas oferecidas pros atalhos da automacao (v0.6.0).
+/// F13-F24 nao existem no teclado fisico do Surface: servem como tecla
+/// "so do Muse" via SendInput, sem conflitar com jogo/app nenhum.
+/// F1-F12 continuam disponiveis pra uso fisico .
+pub const HOTKEY_KEYS: &[(u32, &str)] = &[
+    (0x70, "F1"), (0x71, "F2"), (0x72, "F3"), (0x73, "F4"),
+    (0x74, "F5"), (0x75, "F6"), (0x76, "F7"), (0x77, "F8"),
+    (0x78, "F9"), (0x79, "F10"), (0x7A, "F11"), (0x7B, "F12"),
+    (0x7C, "F13"), (0x7D, "F14"), (0x7E, "F15"), (0x7F, "F16"),
+    (0x80, "F17"), (0x81, "F18"), (0x82, "F19"), (0x83, "F20"),
+    (0x84, "F21"), (0x85, "F22"), (0x86, "F23"), (0x87, "F24"),
+    (0x2D, "Insert"), (0x2E, "Delete"), (0x24, "Home"), (0x23, "End"),
+    (0x21, "Page Up"), (0x22, "Page Down"), (0x13, "Pause"),
+    (0x91, "Scroll Lock"),
+];
+
+/// Gatilho do macro: tecla 1 (fisica) ou uma tecla fora da sequencia
+/// (F13+ etc.), que tambem aceita envio do Muse sem se auto-disparar.
+pub const MACRO_TRIGGER_KEYS: &[(u32, &str)] = &[
+    (0x31, "1"), (0x7C, "F13"), (0x7D, "F14"), (0x7E, "F15"),
+    (0x7F, "F16"), (0x80, "F17"), (0x81, "F18"), (0x82, "F19"),
+    (0x83, "F20"), (0x84, "F21"), (0x85, "F22"), (0x86, "F23"),
+    (0x87, "F24"), (0x2D, "Insert"), (0x13, "Pause"),
+];
+
+pub fn hotkey_label(vk: u32) -> &'static str {
+    HOTKEY_KEYS.iter().chain(MACRO_TRIGGER_KEYS.iter())
+        .find(|(k, _)| *k == vk).map(|(_, l)| *l).unwrap_or("F13")
+}
+
+pub fn sanitize_hotkey_vk(vk: u32, default_vk: u32) -> u32 {
+    if HOTKEY_KEYS.iter().any(|(k, _)| *k == vk) { vk } else { default_vk }
+}
+
+pub fn sanitize_macro_trigger_vk(vk: u32) -> u32 {
+    if MACRO_TRIGGER_KEYS.iter().any(|(k, _)| *k == vk) { vk } else { 0x31 }
+}
+
 pub fn sanitize_save_pos_vk(vk: u32) -> u32 {
-    if SAVE_POS_KEYS.iter().any(|(k, _)| *k == vk) {
-        vk
-    } else {
-        DEFAULT_SAVE_POS_VK
-    }
+    sanitize_hotkey_vk(vk, DEFAULT_SAVE_POS_VK)
 }
 
 pub fn save_pos_key_label(vk: u32) -> &'static str {
-    SAVE_POS_KEYS
-        .iter()
-        .find(|(k, _)| *k == vk)
-        .map(|(_, l)| *l)
-        .unwrap_or("F13")
+    hotkey_label(vk)
 }
 
 impl Default for AutomationSettings {
@@ -138,6 +172,10 @@ impl Default for AutomationSettings {
             macro_134_interval_ms: 100,
             macro_134_last_key: 4,
             game_save_pos_vk: DEFAULT_SAVE_POS_VK,
+            game_click_cursor_vk: 0x75,
+            game_click_pos_vk: 0x76,
+            game_silent_vk: 0x78,
+            game_macro_trigger_vk: 0x31,
         }
     }
 }
@@ -187,6 +225,10 @@ struct SharedState {
     macro_134_interval_ms: AtomicU32,
     macro_134_last_key: AtomicU8,
     game_save_pos_vk: AtomicU32,
+    game_click_cursor_vk: AtomicU32,
+    game_click_pos_vk: AtomicU32,
+    game_silent_vk: AtomicU32,
+    game_macro_trigger_vk: AtomicU32,
 
     // Runtime action requests & states
     req_toggle_screen: AtomicBool,
@@ -329,7 +371,7 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                     st.wake_worker();
                 }
 
-                if kb.vkCode == 0x31 && st.game_auto_enabled.load(Ordering::Relaxed) && st.macro_134_enabled.load(Ordering::Relaxed) {
+                if kb.vkCode == st.game_macro_trigger_vk.load(Ordering::Relaxed) && st.game_auto_enabled.load(Ordering::Relaxed) && st.macro_134_enabled.load(Ordering::Relaxed) {
                         if is_down && !KEY1_HELD.swap(true, Ordering::Relaxed) {
                             if !st.screen_off.load(Ordering::Relaxed) {
                                 let next = !st.macro_134_active.load(Ordering::Relaxed);
@@ -352,7 +394,23 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                 // (e ainda abria o app de print). Macro da tecla 1, Alt+P e Esc
                 // continuam so fisicos acima, entao o macro nao se auto-dispara.
                 if st.game_auto_enabled.load(Ordering::Relaxed) {
-                    if kb.vkCode == 0x75 {
+                    // Gatilho do macro fora da tecla 1 (F13+): aceita injetado,
+                    // a sequencia aperta digitos, entao nao se auto-dispara.
+                    let trig = st.game_macro_trigger_vk.load(Ordering::Relaxed);
+                    if injected && trig != 0x31 && kb.vkCode == trig
+                        && st.macro_134_enabled.load(Ordering::Relaxed)
+                        && !st.screen_off.load(Ordering::Relaxed)
+                    {
+                        if is_down && !KEY1_HELD.swap(true, Ordering::Relaxed) {
+                            let next = !st.macro_134_active.load(Ordering::Relaxed);
+                            st.macro_134_active.store(next, Ordering::Relaxed);
+                            if next { st.macro_134_reset.store(true, Ordering::Release); }
+                            st.wake_worker();
+                        } else if is_up {
+                            KEY1_HELD.store(false, Ordering::Relaxed);
+                        }
+                    }
+                    if kb.vkCode == st.game_click_cursor_vk.load(Ordering::Relaxed) {
                         if is_down && !F6_HELD.swap(true, Ordering::Relaxed) {
                             st.req_toggle_cursor_click.store(true, Ordering::Release);
                             st.wake_worker();
@@ -360,7 +418,7 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                             F6_HELD.store(false, Ordering::Relaxed);
                         }
                     }
-                    if kb.vkCode == 0x76 {
+                    if kb.vkCode == st.game_click_pos_vk.load(Ordering::Relaxed) {
                         if is_down && !F7_HELD.swap(true, Ordering::Relaxed) {
                             st.req_toggle_pos_click.store(true, Ordering::Release);
                             st.wake_worker();
@@ -377,7 +435,7 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                             SAVE_POS_HELD.store(false, Ordering::Relaxed);
                         }
                     }
-                    if kb.vkCode == 0x78 {
+                    if kb.vkCode == st.game_silent_vk.load(Ordering::Relaxed) {
                         if is_down && !F9_HELD.swap(true, Ordering::Relaxed) {
                             st.req_toggle_silent.store(true, Ordering::Release);
                             st.wake_worker();
@@ -423,7 +481,11 @@ impl ScreenAutomationHandle {
             macro_134_enabled: AtomicBool::new(initial.macro_134_enabled),
             macro_134_interval_ms: AtomicU32::new(initial.macro_134_interval_ms.clamp(25, 10_000)),
             macro_134_last_key: AtomicU8::new(initial.macro_134_last_key.clamp(3, 10)),
-            game_save_pos_vk: AtomicU32::new(sanitize_save_pos_vk(initial.game_save_pos_vk)),
+            game_save_pos_vk: AtomicU32::new(sanitize_hotkey_vk(initial.game_save_pos_vk, DEFAULT_SAVE_POS_VK)),
+            game_click_cursor_vk: AtomicU32::new(sanitize_hotkey_vk(initial.game_click_cursor_vk, 0x75)),
+            game_click_pos_vk: AtomicU32::new(sanitize_hotkey_vk(initial.game_click_pos_vk, 0x76)),
+            game_silent_vk: AtomicU32::new(sanitize_hotkey_vk(initial.game_silent_vk, 0x78)),
+            game_macro_trigger_vk: AtomicU32::new(sanitize_macro_trigger_vk(initial.game_macro_trigger_vk)),
             req_toggle_screen: AtomicBool::new(false),
             req_enter_screen_off: AtomicBool::new(false),
             req_wake_screen: AtomicBool::new(false),
@@ -499,9 +561,11 @@ impl ScreenAutomationHandle {
         self.shared
             .macro_134_interval_ms
             .store(s.macro_134_interval_ms.clamp(25, 10_000), Ordering::Relaxed);
-        self.shared
-            .game_save_pos_vk
-            .store(sanitize_save_pos_vk(s.game_save_pos_vk), Ordering::Relaxed);
+        self.shared.game_save_pos_vk.store(sanitize_hotkey_vk(s.game_save_pos_vk, DEFAULT_SAVE_POS_VK), Ordering::Relaxed);
+        self.shared.game_click_cursor_vk.store(sanitize_hotkey_vk(s.game_click_cursor_vk, 0x75), Ordering::Relaxed);
+        self.shared.game_click_pos_vk.store(sanitize_hotkey_vk(s.game_click_pos_vk, 0x76), Ordering::Relaxed);
+        self.shared.game_silent_vk.store(sanitize_hotkey_vk(s.game_silent_vk, 0x78), Ordering::Relaxed);
+        self.shared.game_macro_trigger_vk.store(sanitize_macro_trigger_vk(s.game_macro_trigger_vk), Ordering::Relaxed);
         let last_key = s.macro_134_last_key.clamp(3, 10);
         if self.shared.macro_134_last_key.swap(last_key, Ordering::Relaxed) != last_key {
             // Sequencia mudou: recomeca do 3 na proxima execucao
@@ -539,6 +603,65 @@ impl ScreenAutomationHandle {
 
     pub fn is_kbd_cleaning_locked(&self) -> bool {
         self.shared.kbd_cleaning_lock.load(Ordering::Acquire)
+    }
+
+    // --- Controle direto (API local v0.6.0): sem tecla fisica nem sintetica ---
+    pub fn set_click_cursor_active(&self, on: bool) {
+        self.shared.click_cursor_active.store(on, Ordering::Relaxed);
+        if on { self.shared.click_pos_active.store(false, Ordering::Relaxed); }
+        self.shared.wake_worker();
+    }
+    pub fn set_click_pos_active(&self, on: bool) {
+        if on && !self.shared.pos_saved.load(Ordering::Relaxed) {
+            self.mark_position_at(None);
+        }
+        self.shared.click_pos_active.store(on, Ordering::Relaxed);
+        if on { self.shared.click_cursor_active.store(false, Ordering::Relaxed); }
+        self.shared.wake_worker();
+    }
+    pub fn set_macro_active(&self, on: bool) {
+        self.shared.macro_134_active.store(on, Ordering::Relaxed);
+        if on { self.shared.macro_134_reset.store(true, Ordering::Release); }
+        self.shared.wake_worker();
+    }
+    pub fn set_silent(&self, on: bool) {
+        self.shared.silent_when_screen_off.store(on, Ordering::Relaxed);
+        self.shared.wake_worker();
+    }
+    /// Marca posicao salva; None = onde o cursor esta agora.
+    pub fn mark_position_at(&self, pos: Option<(i32, i32)>) -> Option<(i32, i32)> {
+        let (x, y) = match pos {
+            Some(p) => p,
+            None => {
+                let mut pt = POINT { x: 0, y: 0 };
+                if unsafe { GetCursorPos(&mut pt) } == 0 { return None; }
+                (pt.x, pt.y)
+            }
+        };
+        self.shared.pos_x.store(x, Ordering::Relaxed);
+        self.shared.pos_y.store(y, Ordering::Relaxed);
+        self.shared.pos_saved.store(true, Ordering::Relaxed);
+        Some((x, y))
+    }
+    pub fn cursor_pos(&self) -> Option<(i32, i32)> {
+        let mut pt = POINT { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut pt) } != 0 { Some((pt.x, pt.y)) } else { None }
+    }
+    pub fn move_cursor(&self, x: i32, y: i32) {
+        unsafe { SetCursorPos(x, y); }
+    }
+    pub fn click_at(&self, pos: Option<(i32, i32)>, right_btn: bool) {
+        match pos {
+            Some((x, y)) => hardware_click(true, x, y, right_btn),
+            None => hardware_click(false, 0, 0, right_btn),
+        }
+        self.shared.total_clicks.fetch_add(1, Ordering::Relaxed);
+    }
+    pub fn press_key_vk(&self, vk: u32) {
+        if (1..=0xFE).contains(&vk) { press_key(vk as u16); }
+    }
+    pub fn type_text(&self, text: &str) {
+        type_text_unicode(text);
     }
 
     pub fn snapshot(&self) -> AutomationSnapshot {
@@ -1212,6 +1335,22 @@ fn silent_window_click(screen_x: i32, screen_y: i32, right_btn: bool) {
             PostMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
             thread::sleep(Duration::from_millis(10));
             PostMessageW(hwnd, WM_LBUTTONUP, 0, lp);
+        }
+    }
+}
+
+fn type_text_unicode(text: &str) {
+    const KEYEVENTF_UNICODE: u32 = 0x0004;
+    let sz = std::mem::size_of::<INPUT>() as i32;
+    for unit in text.encode_utf16().take(2000) {
+        for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
+            let inp = INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 { ki: KEYBDINPUT {
+                    wVk: 0, wScan: unit, dwFlags: flags, time: 0, dwExtraInfo: 0,
+                } },
+            };
+            unsafe { SendInput(1, &inp, sz); }
         }
     }
 }

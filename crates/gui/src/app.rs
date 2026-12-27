@@ -27,13 +27,14 @@ use surfaceapp_core::gpu_prefs::GpuPrefsSummary;
 use surfaceapp_core::gtx::{GtxInfo, GtxState, NvmlTelemetry};
 use surfaceapp_core::kbd_led::KeyboardLedState;
 use surfaceapp_core::power::{CpuClockInfo, PowerSnapshot, WinPowerMode, POWER_TWEAKS};
+use surfaceapp_core::api::{self, ApiCommand, ApiServer, ApiSharedState};
 use surfaceapp_core::screen_off::{
-    save_pos_key_label, AutomationSettings, AutomationSnapshot, ScreenAutomationHandle,
-    SAVE_POS_KEYS,
+    hotkey_label, AutomationSettings, AutomationSnapshot, ScreenAutomationHandle,
+    HOTKEY_KEYS, MACRO_TRIGGER_KEYS,
 };
 use surfaceapp_core::vive::{ViveState, ViveStatus, VIVETOOL_BUNDLED_VERSION, VIVE_FEATURES};
 use surfaceapp_core::{
-    battery, desktop_cap, display, gaming, god, gpu_prefs, gtx, install, kbd_led, log, power,
+    api as core_api, battery, desktop_cap, display, gaming, god, gpu_prefs, gtx, install, kbd_led, log, power,
     proc_mem, screen_off, vive, APP_VERSION,
 };
 
@@ -153,7 +154,13 @@ pub struct SurfaceGuiApp {
     kbd_led_state: KeyboardLedState,
 
     // Native Win32 Screen Off & Game Automation Engine (guarantees cleanup on Drop!)
-    screen_auto: ScreenAutomationHandle,
+    screen_auto: std::sync::Arc<ScreenAutomationHandle>,
+    // Ponte/API local (127.0.0.1 + token) para o Muse controlar sem tecla fisica
+    api_server: Option<ApiServer>,
+    api_state: ApiSharedState,
+    api_cmd_rx: Receiver<ApiCommand>,
+    api_cmd_tx: Sender<ApiCommand>,
+    api_error: Option<String>,
     auto_snap: AutomationSnapshot,
 
     // Native Per-Game Automatic Screen Resolution Watcher (coordinated with Guardian via OS mutex)
@@ -219,6 +226,10 @@ fn automation_settings_from_cfg(cfg: &Config) -> AutomationSettings {
         macro_134_interval_ms: cfg.macro_134_interval_ms,
         macro_134_last_key: cfg.macro_134_last_key,
         game_save_pos_vk: cfg.game_save_pos_vk,
+        game_click_cursor_vk: cfg.game_click_cursor_vk,
+        game_click_pos_vk: cfg.game_click_pos_vk,
+        game_silent_vk: cfg.game_silent_vk,
+        game_macro_trigger_vk: cfg.game_macro_trigger_vk,
     }
 }
 
@@ -247,8 +258,19 @@ impl SurfaceGuiApp {
         }
         theme::configure_fonts_and_style(&cc.egui_ctx, cfg.tema_escuro);
 
-        let screen_auto = ScreenAutomationHandle::start(automation_settings_from_cfg(&cfg));
+        let screen_auto = std::sync::Arc::new(ScreenAutomationHandle::start(automation_settings_from_cfg(&cfg)));
         let auto_snap = screen_auto.snapshot();
+        let api_state = api::new_shared_state();
+        let (api_cmd_tx, api_cmd_rx) = mpsc::channel::<ApiCommand>();
+        let (api_server, api_error) = if cfg.api_enabled {
+            match api::load_or_create_token().and_then(|tok| {
+                ApiServer::start(cfg.api_port, tok, std::sync::Arc::clone(&screen_auto), api_state.clone(), api_cmd_tx.clone())
+            }) {
+                Ok(s) => (Some(s), None),
+                Err(e) => (None, Some(e)),
+            }
+        } else { (None, None) };
+
 
         let res_watcher =
             GameResWatcherHandle::start(cfg.game_res_auto_enabled, cfg.game_resolutions.clone());
@@ -315,6 +337,11 @@ impl SurfaceGuiApp {
             desktop_cap_tx: cap_tx,
             kbd_led_state: initial_kbd_led,
             screen_auto,
+            api_server,
+            api_state,
+            api_cmd_rx,
+            api_cmd_tx,
+            api_error,
             auto_snap,
             res_watcher,
             res_watcher_snap,
@@ -412,6 +439,69 @@ impl SurfaceGuiApp {
                 self.spawn_telemetry_refresh_opts(false, false, true, false);
             }
             _ => {}
+        }
+    }
+
+    fn restart_api(&mut self) {
+        self.api_server = None;
+        self.api_error = None;
+        if self.cfg.api_enabled {
+            match api::load_or_create_token().and_then(|tok| {
+                ApiServer::start(self.cfg.api_port, tok, std::sync::Arc::clone(&self.screen_auto), self.api_state.clone(), self.api_cmd_tx.clone())
+            }) {
+                Ok(s) => self.api_server = Some(s),
+                Err(e) => self.api_error = Some(e),
+            }
+        }
+    }
+
+    fn drain_api_commands(&mut self) {
+        let mut changed = false;
+        while let Ok(cmd) = self.api_cmd_rx.try_recv() {
+            match cmd {
+                ApiCommand::SetAutomationEnabled(on) => { self.cfg.game_automation_enabled = on; changed = true; }
+                ApiCommand::SetMacroEnabled(on) => { self.cfg.macro_134_enabled = on; changed = true; }
+                ApiCommand::SetRightButton(on) => { self.cfg.click_right_button = on; changed = true; }
+                ApiCommand::SetIntervals { cursor_ms, pos_ms, macro_ms } => {
+                    if let Some(v) = cursor_ms { self.cfg.click_cursor_interval_ms = v.clamp(15, 600_000); self.custom_cursor_ms_buf = self.cfg.click_cursor_interval_ms.to_string(); }
+                    if let Some(v) = pos_ms { self.cfg.click_pos_interval_ms = v.clamp(15, 3_600_000); self.custom_pos_sec_buf = format!("{:.2}", self.cfg.click_pos_interval_ms as f64 / 1000.0); }
+                    if let Some(v) = macro_ms { self.cfg.macro_134_interval_ms = v.clamp(25, 10_000); }
+                    changed = true;
+                }
+                ApiCommand::SetKeys { cursor, pos, save, silent, macro_trigger } => {
+                    if let Some(v) = cursor { self.cfg.game_click_cursor_vk = v; }
+                    if let Some(v) = pos { self.cfg.game_click_pos_vk = v; }
+                    if let Some(v) = save { self.cfg.game_save_pos_vk = v; }
+                    if let Some(v) = silent { self.cfg.game_silent_vk = v; }
+                    if let Some(v) = macro_trigger { self.cfg.game_macro_trigger_vk = v; }
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.sync_automation_cfg();
+            self.save_cfg_checked();
+        }
+        // Publica estado pra API (sem token, sem dado sensivel)
+        if let Ok(mut st) = self.api_state.lock() {
+            *st = serde_json::json!({
+                "page": self.page.title(),
+                "api_enabled": self.cfg.api_enabled,
+                "api_port": self.cfg.api_port,
+                "keys": {
+                    "click_cursor": hotkey_label(self.cfg.game_click_cursor_vk),
+                    "click_pos": hotkey_label(self.cfg.game_click_pos_vk),
+                    "save_pos": hotkey_label(self.cfg.game_save_pos_vk),
+                    "silent": hotkey_label(self.cfg.game_silent_vk),
+                    "macro_trigger": hotkey_label(self.cfg.game_macro_trigger_vk),
+                },
+                "intervals_ms": {
+                    "click_cursor": self.cfg.click_cursor_interval_ms,
+                    "click_pos": self.cfg.click_pos_interval_ms,
+                    "macro": self.cfg.macro_134_interval_ms,
+                },
+                "right_button": self.cfg.click_right_button,
+            });
         }
     }
 
@@ -839,6 +929,7 @@ impl eframe::App for SurfaceGuiApp {
         }
 
         self.drain_bg(ctx);
+        self.drain_api_commands();
         self.pending_toggles
             .retain(|_, (_, when)| when.elapsed() < Duration::from_secs(6));
         if self
@@ -1317,6 +1408,18 @@ impl eframe::App for SurfaceGuiApp {
                     }
 
                     ui.add_space(6.0);
+                    if self.page != Page::Home {
+                        let hb = egui::Button::new(
+                            egui::RichText::new("Início").size(13.0).color(p.accent),
+                        )
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::NONE)
+                        .corner_radius(CornerRadius::same(6));
+                        if ui.add(hb).on_hover_text("Voltar para o Início").clicked() {
+                            self.navigate_to(Page::Home);
+                        }
+                        ui.label(egui::RichText::new("›").size(13.0).color(p.text_muted));
+                    }
                     ui.label(
                         egui::RichText::new(self.page.title())
                             .size(17.0)
@@ -1538,12 +1641,68 @@ impl SurfaceGuiApp {
     // =========================================================================
     // PAGE 1: INÍCIO — SIMPLES, LIMPO, 3D EM DESTAQUE + WIDGETS EDITÁVEIS + 3:2/JOGO
     // =========================================================================
+    fn ui_ponte_card(&mut self, ui: &mut Ui, p: &Palette) {
+        glass_card(ui, p, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Ponte para o Muse").size(13.0).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (txt, col) = if self.api_server.is_some() {
+                        ("Ativa", p.green)
+                    } else if self.cfg.api_enabled {
+                        ("Erro", p.red)
+                    } else {
+                        ("Desligada", p.text_secondary)
+                    };
+                    ui.label(egui::RichText::new(txt).size(11.0).color(col));
+                });
+            });
+            ui.add(egui::Label::new(egui::RichText::new(
+                "API local com token: o Muse liga clique, marca ponto, macro e tela direto, sem tecla física nem sintética.",
+            ).size(11.0).color(p.text_secondary)).wrap());
+            if let Some(err) = &self.api_error {
+                ui.label(egui::RichText::new(err).size(11.0).color(p.red));
+            }
+            ui.add_space(8.0);
+            let mut api_on = self.cfg.api_enabled;
+            if mac_setting_row_id(ui, "api_enabled", "API local (127.0.0.1)", &format!("Porta {}. Token em surfaceapp-api-token.txt, nunca sai deste PC.", self.cfg.api_port), None, &mut api_on, true, p) {
+                self.cfg.api_enabled = api_on;
+                self.save_cfg_checked();
+                self.restart_api();
+            }
+            ui.horizontal_wrapped(|ui| {
+                if secondary_button(ui, "Abrir Automação", p).clicked() {
+                    self.gaming_tab = GamingSubTab::Automation;
+                    self.navigate_to(Page::Gaming);
+                }
+                if secondary_button(ui, "Parar cliques e macro", p).clicked() {
+                    self.screen_auto.stop_all_macros();
+                    self.push_toast("Cliques e macro parados.", false);
+                }
+                if secondary_button(ui, "Copiar endereço", p).clicked() {
+                    let addr = format!("http://127.0.0.1:{}", self.cfg.api_port);
+                    if surfaceapp_core::copy_to_clipboard(&addr) {
+                        self.push_toast(format!("Copiado: {addr}"), false);
+                    }
+                }
+                if secondary_button(ui, "Trocar token", p).clicked() {
+                    match core_api::regenerate_token() {
+                        Ok(_) => { self.restart_api(); self.push_toast("Token novo gerado. O antigo não vale mais.", false); }
+                        Err(e) => self.push_toast(format!("Não consegui trocar o token: {e}"), true),
+                    }
+                }
+            });
+        });
+        ui.add_space(16.0);
+    }
+
     fn ui_home(&mut self, ui: &mut Ui, p: &Palette) {
         // Finder Quick-Search jump strip if user typed in search bar on Home
         if !self.search_query.trim().is_empty() {
             self.ui_home_search_results(ui, p);
             ui.add_space(10.0);
         }
+
+        self.ui_ponte_card(ui, p);
 
         // Contextual slim status banner (Keyboard Cleaning Lock, Cool Mode, OR 99% Turbo cap)
         if self.auto_snap.kbd_cleaning_locked {
@@ -3460,7 +3619,60 @@ impl SurfaceGuiApp {
         });
     }
 
+    fn key_selector_row(ui: &mut Ui, p: &Palette, id: &str, label: &str, current: u32, options: &[(u32, &str)]) -> Option<u32> {
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(label).size(13.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                egui::ComboBox::from_id_salt(id)
+                    .selected_text(egui::RichText::new(hotkey_label(current)).size(13.0).color(p.accent))
+                    .show_ui(ui, |ui| {
+                        for (vk, lbl) in options {
+                            if ui.selectable_label(*vk == current, *lbl).clicked() && *vk != current {
+                                chosen = Some(*vk);
+                            }
+                        }
+                    });
+            });
+        });
+        ui.add_space(6.0);
+        chosen
+    }
+
+    /// Troca a tecla de uma acao; se outra acao ja usa, elas trocam entre si.
+    fn set_automation_key(&mut self, action: &str, vk: u32) {
+        let fields: [(&str, u32); 5] = [
+            ("cursor", self.cfg.game_click_cursor_vk),
+            ("pos", self.cfg.game_click_pos_vk),
+            ("save", self.cfg.game_save_pos_vk),
+            ("silent", self.cfg.game_silent_vk),
+            ("macro", self.cfg.game_macro_trigger_vk),
+        ];
+        let old = fields.iter().find(|(n, _)| *n == action).map(|(_, v)| *v).unwrap_or(vk);
+        for (name, cur) in fields {
+            if name != action && cur == vk {
+                match name {
+                    "cursor" => self.cfg.game_click_cursor_vk = old,
+                    "pos" => self.cfg.game_click_pos_vk = old,
+                    "save" => self.cfg.game_save_pos_vk = old,
+                    "silent" => self.cfg.game_silent_vk = old,
+                    _ => self.cfg.game_macro_trigger_vk = old,
+                }
+            }
+        }
+        match action {
+            "cursor" => self.cfg.game_click_cursor_vk = vk,
+            "pos" => self.cfg.game_click_pos_vk = vk,
+            "save" => self.cfg.game_save_pos_vk = vk,
+            "silent" => self.cfg.game_silent_vk = vk,
+            _ => self.cfg.game_macro_trigger_vk = vk,
+        }
+        self.sync_automation_cfg();
+        self.save_cfg_checked();
+    }
+
     fn ui_gaming_automation(&mut self, ui: &mut Ui, p: &Palette) {
+        self.ui_ponte_card(ui, p);
         // Card 1: Desligar Pixels (Tela Apagada)
         glass_card(ui, p, |ui| {
             ui.horizontal(|ui| {
@@ -3517,7 +3729,7 @@ impl SurfaceGuiApp {
                 ui,
                 "auto_game_enabled",
                 "Automação para jogos",
-                &format!("F6 clica no cursor. {} marca o ponto, F7 clica nele. F9 alterna o clique com a tela apagada.", save_pos_key_label(self.cfg.game_save_pos_vk)),
+                &format!("{} clica no cursor. {} marca o ponto, {} clica nele. {} alterna o clique com a tela apagada. Pela API, o Muse faz tudo sem tecla.", hotkey_label(self.cfg.game_click_cursor_vk), hotkey_label(self.cfg.game_save_pos_vk), hotkey_label(self.cfg.game_click_pos_vk), hotkey_label(self.cfg.game_silent_vk)),
                 None,
                 &mut auto_on,
                 true,
@@ -3532,15 +3744,15 @@ impl SurfaceGuiApp {
                 ui.add_space(8.0);
                 // Status em uma linha, cor só no que está ligado
                 {
-                    let save_key = save_pos_key_label(self.cfg.game_save_pos_vk);
+                    let save_key = hotkey_label(self.cfg.game_save_pos_vk);
                     let pos = match self.auto_snap.saved_pos {
                         Some((x, y)) => format!("{save_key} em {x}, {y}"),
                         None => format!("{save_key} sem ponto salvo"),
                     };
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(if self.auto_snap.click_cursor_active { "F6 ligado" } else { "F6 pausado" }).size(11.0).color(if self.auto_snap.click_cursor_active { p.green } else { p.text_secondary }));
+                        ui.label(egui::RichText::new(if self.auto_snap.click_cursor_active { "Clique no cursor ligado" } else { "Clique no cursor pausado" }).size(11.0).color(if self.auto_snap.click_cursor_active { p.green } else { p.text_secondary }));
                         ui.label(egui::RichText::new("·").size(11.0).color(p.text_muted));
-                        ui.label(egui::RichText::new(if self.auto_snap.click_pos_active { "F7 ligado" } else { "F7 pausado" }).size(11.0).color(if self.auto_snap.click_pos_active { p.green } else { p.text_secondary }));
+                        ui.label(egui::RichText::new(if self.auto_snap.click_pos_active { "Clique no ponto ligado" } else { "Clique no ponto pausado" }).size(11.0).color(if self.auto_snap.click_pos_active { p.green } else { p.text_secondary }));
                         ui.label(egui::RichText::new("·").size(11.0).color(p.text_muted));
                         ui.label(egui::RichText::new(pos).size(11.0).color(p.text_secondary));
                         if self.auto_snap.total_clicks > 0 {
@@ -3552,31 +3764,32 @@ impl SurfaceGuiApp {
 
                 hairline(ui, p);
 
-                // Tecla de marcar como menu, valor atual na linha (Apple HIG)
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Tecla de marcar posição").size(13.0));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let mut changed = false;
-                        egui::ComboBox::from_id_salt("save_pos_key_menu")
-                            .selected_text(egui::RichText::new(save_pos_key_label(self.cfg.game_save_pos_vk)).size(13.0).color(p.accent))
-                            .show_ui(ui, |ui| {
-                                for (vk, lbl) in SAVE_POS_KEYS {
-                                    if ui.selectable_value(&mut self.cfg.game_save_pos_vk, *vk, *lbl).changed() {
-                                        changed = true;
-                                    }
-                                }
-                            });
-                        if changed {
-                            self.sync_automation_cfg();
-                            self.save_cfg_checked();
-                        }
-                    });
-                });
+                // Todas as teclas trocaveis (F1-F24...). Conflito troca entre acoes.
+                ui.label(egui::RichText::new("Teclas").size(13.0).strong());
+                ui.add(egui::Label::new(egui::RichText::new(
+                    "F13 a F24 não existem no teclado: são teclas só do Muse, sem conflitar com jogo. Pela API nem tecla precisa.",
+                ).size(11.0).color(p.text_secondary)).wrap());
                 ui.add_space(6.0);
+                if let Some(vk) = Self::key_selector_row(ui, p, "key_cursor", "Clicar no cursor", self.cfg.game_click_cursor_vk, HOTKEY_KEYS) {
+                    self.set_automation_key("cursor", vk);
+                }
+                if let Some(vk) = Self::key_selector_row(ui, p, "key_save", "Marcar posição", self.cfg.game_save_pos_vk, HOTKEY_KEYS) {
+                    self.set_automation_key("save", vk);
+                }
+                if let Some(vk) = Self::key_selector_row(ui, p, "key_pos", "Clicar na posição", self.cfg.game_click_pos_vk, HOTKEY_KEYS) {
+                    self.set_automation_key("pos", vk);
+                }
+                if let Some(vk) = Self::key_selector_row(ui, p, "key_silent", "Clique silencioso", self.cfg.game_silent_vk, HOTKEY_KEYS) {
+                    self.set_automation_key("silent", vk);
+                }
+                if let Some(vk) = Self::key_selector_row(ui, p, "key_macro", "Gatilho do macro", self.cfg.game_macro_trigger_vk, MACRO_TRIGGER_KEYS) {
+                    self.set_automation_key("macro", vk);
+                }
+                hairline(ui, p);
 
                 // F7 Saved Position Interval Presets
                 ui.label(
-                    egui::RichText::new("Intervalo do F7")
+                    egui::RichText::new(format!("Intervalo do clique na posição ({})", hotkey_label(self.cfg.game_click_pos_vk)))
                         .size(13.0),
                 );
                 ui.add_space(4.0);
@@ -3638,7 +3851,7 @@ impl SurfaceGuiApp {
                 // F6 Cursor Interval + Mouse Button
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        egui::RichText::new("Intervalo F6 no cursor (ms):")
+                        egui::RichText::new(format!("Intervalo no cursor ({}, ms):", hotkey_label(self.cfg.game_click_cursor_vk)))
                             .size(11.0)
                             .color(p.text_secondary),
                     );
@@ -3686,7 +3899,7 @@ impl SurfaceGuiApp {
                 if mac_setting_row_id(
                     ui,
                     "auto_silent_screen_off",
-                    "Clique silencioso com a tela apagada (F9)",
+                    &format!("Clique silencioso com a tela apagada ({})", hotkey_label(self.cfg.game_silent_vk)),
                     "Ligado clica direto na janela. Desligado usa clique físico, que funciona em qualquer jogo.",
                     None,
                     &mut self.cfg.click_silent_when_screen_off,
@@ -3711,8 +3924,8 @@ impl SurfaceGuiApp {
                 if mac_setting_row_id(
                     ui,
                     "auto_macro_134",
-                    &format!("Macro {macro_seq_label} na tecla 1"),
-                    "Apertar 1 repete a sequência a cada 0,1 s. Pausa com a tela apagada.",
+                    &format!("Macro {macro_seq_label} na tecla {}", hotkey_label(self.cfg.game_macro_trigger_vk)),
+                    &format!("Apertar {} repete a sequência a cada 0,1 s. Pausa com a tela apagada.", hotkey_label(self.cfg.game_macro_trigger_vk)),
                     if self.auto_snap.macro_134_active {
                         Some(("Rodando", p.green, p.green_soft))
                     } else {

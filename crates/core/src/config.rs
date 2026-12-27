@@ -121,6 +121,11 @@ fn default_macro_134_last_key() -> u8 {
 fn default_game_save_pos_vk() -> u32 {
     crate::screen_off::DEFAULT_SAVE_POS_VK
 }
+fn default_click_cursor_vk() -> u32 { 0x75 } // F6
+fn default_click_pos_vk() -> u32 { 0x76 } // F7
+fn default_silent_vk() -> u32 { 0x78 } // F9
+fn default_macro_trigger_vk() -> u32 { 0x31 } // tecla 1
+fn default_api_port() -> u16 { 38472 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum HomeWidgetKind {
@@ -281,6 +286,23 @@ pub struct Config {
     /// Padrao F13; opcoes em screen_off::SAVE_POS_KEYS.
     #[serde(default = "default_game_save_pos_vk")]
     pub game_save_pos_vk: u32,
+    /// Todas as teclas da automacao sao trocaveis (v0.6.0): clique no cursor,
+    /// clique na posicao, silencioso e gatilho do macro. Opcoes F1-F24 etc.
+    /// em screen_off::HOTKEY_KEYS. A API local dispensa tecla fisica/sintetica.
+    #[serde(default = "default_click_cursor_vk")]
+    pub game_click_cursor_vk: u32,
+    #[serde(default = "default_click_pos_vk")]
+    pub game_click_pos_vk: u32,
+    #[serde(default = "default_silent_vk")]
+    pub game_silent_vk: u32,
+    #[serde(default = "default_macro_trigger_vk")]
+    pub game_macro_trigger_vk: u32,
+    /// Ponte/API local (127.0.0.1 + token) para o Muse controlar a automacao
+    /// direto, sem depender de F fisico nem de tecla injetada.
+    #[serde(default = "default_true")]
+    pub api_enabled: bool,
+    #[serde(default = "default_api_port")]
+    pub api_port: u16,
     /// Backups de valores originais dos ajustes da aba Jogo / God
     pub tweak_backups: BTreeMap<String, String>,
 
@@ -354,6 +376,12 @@ impl Default for Config {
             macro_134_interval_ms: 100,
             macro_134_last_key: default_macro_134_last_key(),
             game_save_pos_vk: default_game_save_pos_vk(),
+            game_click_cursor_vk: default_click_cursor_vk(),
+            game_click_pos_vk: default_click_pos_vk(),
+            game_silent_vk: default_silent_vk(),
+            game_macro_trigger_vk: default_macro_trigger_vk(),
+            api_enabled: true,
+            api_port: default_api_port(),
             tweak_backups: BTreeMap::new(),
             game_res_auto_enabled: true,
             game_resolutions: BTreeMap::new(),

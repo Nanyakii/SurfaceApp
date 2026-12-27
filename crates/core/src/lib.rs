@@ -1,3 +1,4 @@
+pub mod api;
 pub mod battery;
 pub mod config;
 pub mod desktop_cap;
@@ -15,7 +16,7 @@ pub mod proc_mem;
 pub mod screen_off;
 pub mod vive;
 
-pub const APP_VERSION: &str = "0.5.1";
+pub const APP_VERSION: &str = "0.6.0";
 
 /// Approximate Unix epoch seconds of the most recent system boot (`now - GetTickCount64()`).
 pub fn current_boot_epoch_secs() -> u64 {
