@@ -33,6 +33,7 @@ use surfaceapp_core::screen_off::{
     HOTKEY_KEYS, MACRO_TRIGGER_KEYS,
 };
 use surfaceapp_core::vive::{ViveState, ViveStatus, VIVETOOL_BUNDLED_VERSION, VIVE_FEATURES};
+use surfaceapp_core::vdisplay;
 use surfaceapp_core::{
     api as core_api, battery, desktop_cap, display, gaming, god, gpu_prefs, gtx, install, kbd_led, log, power,
     proc_mem, screen_off, vive, APP_VERSION,
@@ -1657,7 +1658,7 @@ impl SurfaceGuiApp {
                 });
             });
             ui.add(egui::Label::new(egui::RichText::new(
-                "API local com token: o Muse liga clique, marca ponto, macro e tela direto, sem tecla física nem sintética.",
+                "API local com token pro Muse controlar clique, macro e tela.",
             ).size(11.0).color(p.text_secondary)).wrap());
             if let Some(err) = &self.api_error {
                 ui.label(egui::RichText::new(err).size(11.0).color(p.red));
@@ -2163,260 +2164,18 @@ impl SurfaceGuiApp {
 
         ui.add_space(14.0);
 
-        // Ponte/API depois do 3D e dos widgets rápidos (não empurra o Início pra baixo da dobra)
-        self.ui_ponte_card(ui, p);
-        ui.add_space(14.0);
+    }
 
-        // =====================================================================
-        // "CONFIGURAÇÕES RÁPIDAS" — ESTRITAMENTE 3:2 + OPÇÕES DE JOGO
-        // =====================================================================
-        glass_card(ui, p, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("Configurações Rápidas")
-                        .size(14.0)
-                        .strong()
-                        .color(p.text_primary),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new("Resoluções 3:2 & opções de jogo")
-                            .size(11.2)
-                            .color(p.text_muted),
-                    );
-                });
-            });
-            ui.add_space(8.0);
-
-            // Strictly 3:2 Resolution Quick Strip (zero 16:9 / 4:3 modes!)
-            let cur_mode = self.display_snap.current;
-            let presets_32 = self.display_snap.presets_3_2.clone();
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    egui::RichText::new("Resolução 3:2:")
-                        .size(12.2)
-                        .strong()
-                        .color(p.text_primary),
-                );
-                for pr in &presets_32 {
-                    let active = cur_mode
-                        .map(|c| c.width == pr.width && c.height == pr.height)
-                        .unwrap_or(false);
-                    let lbl = format!("{} · {}×{}", pr.short_tag, pr.width, pr.height);
-                    let btn = egui::Button::new(
-                        egui::RichText::new(lbl)
-                            .size(11.4)
-                            .strong()
-                            .color(if active { p.accent_text } else { p.text_primary }),
-                    )
-                    .fill(if active { p.accent } else { p.bg_elevated })
-                    .stroke(Stroke::NONE)
-                    .corner_radius(CornerRadius::same(7));
-                    if ui.add(btn).on_hover_text(&pr.detail).clicked() && !active {
-                        let (w, h) = (pr.width, pr.height);
-                        self.spawn_action(&format!("Alterando tela 3:2 para {w}×{h}..."), move || {
-                            let applied = display::set_display_mode(w, h, None)?;
-                            Ok(format!("Resolução 3:2 alterada para {}!", applied.label()))
-                        });
-                    }
-                }
-                if !self.display_snap.is_at_native() {
-                    if let Some(nat) = self.display_snap.native {
-                        if primary_button(
-                            ui,
-                            &format!("Restaurar Nativa ({}×{})", nat.width, nat.height),
-                            p,
-                        )
-                        .clicked()
-                        {
-                            self.spawn_action("Restaurando resolução nativa...", || {
-                                let m = display::restore_native_mode()?;
-                                Ok(format!("Resolução nativa restaurada ({})!", m.label()))
-                            });
-                        }
-                    }
-                }
-            });
-
-            hairline(ui, p);
-
-            // 1. Modo Jogo do Windows
-            let gm_actual = *self.gaming_snap.states.get("game_mode").unwrap_or(&true);
-            let mut game_mode = self.effective_toggle("quick_game_mode", gm_actual);
-            if mac_setting_row_id(
-                ui,
-                "quick_game_mode",
-                "Modo Jogo do Windows",
-                "Prioriza o jogo aberto e reduz tarefas em segundo plano enquanto você joga.",
-                None,
-                &mut game_mode,
-                true,
-                p,
-            ) {
-                self.set_pending_toggle("quick_game_mode", game_mode);
-                self.spawn_cfg_action("Alterando Modo Jogo do Windows...", move |cfg| {
-                    gaming::set_tweak("game_mode", game_mode, cfg)
-                });
-            }
-
-            hairline(ui, p);
-
-            // 2. Menos atraso em jogos em janela
-            let wo_actual = *self.gaming_snap.states.get("windowed_opt").unwrap_or(&false);
-            let mut windowed_opt = self.effective_toggle("quick_windowed_opt", wo_actual);
-            if mac_setting_row_id(
-                ui,
-                "quick_windowed_opt",
-                "Menos atraso em jogos em janela",
-                "Ativa otimizações de flip-model para menor latência em modo janela / sem bordas.",
-                None,
-                &mut windowed_opt,
-                true,
-                p,
-            ) {
-                self.set_pending_toggle("quick_windowed_opt", windowed_opt);
-                self.spawn_cfg_action("Alterando otimização de janela...", move |cfg| {
-                    gaming::set_tweak("windowed_opt", windowed_opt, cfg)
-                });
-            }
-
-            hairline(ui, p);
-
-            // 3. Resolução automática por jogo
-            let mut res_auto = self.cfg.game_res_auto_enabled;
-            if mac_setting_row_id(
-                ui,
-                "quick_game_res_auto",
-                "Resolução automática por jogo",
-                "Troca a resolução ao abrir um jogo configurado e restaura a nativa 3:2 ao fechar.",
-                None,
-                &mut res_auto,
-                true,
-                p,
-            ) {
-                self.cfg.game_res_auto_enabled = res_auto;
-                self.sync_res_watcher_cfg();
-                self.save_cfg_checked();
-            }
-
-            hairline(ui, p);
-
-            // 4. Mira precisa (sem aceleração do mouse)
-            let rm_actual = *self.gaming_snap.states.get("raw_mouse").unwrap_or(&false);
-            let mut raw_mouse = self.effective_toggle("quick_raw_mouse", rm_actual);
-            if mac_setting_row_id(
-                ui,
-                "quick_raw_mouse",
-                "Mira precisa do mouse (sem aceleração)",
-                "Resposta 1:1 imediata do ponteiro em jogos sem precisar reiniciar.",
-                None,
-                &mut raw_mouse,
-                true,
-                p,
-            ) {
-                self.set_pending_toggle("quick_raw_mouse", raw_mouse);
-                self.spawn_cfg_action("Atualizando resposta do mouse...", move |cfg| {
-                    gaming::set_tweak("raw_mouse", raw_mouse, cfg)
-                });
-            }
-
-            hairline(ui, p);
-
-            // 5. Atalho Alt+P Global Hotkey
-            let alt_p_badge = alt_p_badge_spec(
-                self.cfg.hotkey_alt_p_enabled,
-                self.auto_snap.hook_installed,
-                p,
-            );
-            if mac_setting_row_id(
-                ui,
-                "quick_alt_p",
-                "Atalho Alt + P para desligar a tela",
-                "Zera o brilho e escurece a tela sem bloquear nem suspender jogos e downloads.",
-                Some(alt_p_badge),
-                &mut self.cfg.hotkey_alt_p_enabled,
-                true,
-                p,
-            ) {
-                self.sync_automation_cfg();
-                self.save_cfg_checked();
-            }
-
-            hairline(ui, p);
-
-            // 6. Turbo / Modo Boost na tomada
-            let turbo_actual = !self.pwr.turbo_capped_99 && !self.cfg.cool_mode_active;
-            let mut turbo_on = self.effective_toggle("quick_turbo_boost", turbo_actual);
-            let turbo_badge = if self.cfg.cool_mode_active {
-                Some(("Pausado (Esfriar)", p.cyan, p.cyan_soft))
-            } else if self.pwr.turbo_capped_99 {
-                Some(("Limitado", p.amber, p.amber_soft))
-            } else {
-                Some(("100%", p.green, p.green_soft))
-            };
-            if mac_setting_row_id(
-                ui,
-                "quick_turbo_boost",
-                "Turbo / Modo Boost na tomada",
-                "Libera velocidade máxima quando conectado. Desligar ativa o Modo Esfriar.",
-                turbo_badge,
-                &mut turbo_on,
-                true,
-                p,
-            ) {
-                self.set_pending_toggle("quick_turbo_boost", turbo_on);
-                if turbo_on {
-                    self.spawn_cfg_action("Ativando Turbo / Modo Boost...", |cfg| {
-                        power::apply_optimal_ac(cfg)
-                    });
-                } else {
-                    self.spawn_cfg_action("Ativando Modo Esfriar...", |cfg| {
-                        power::set_cool_mode(true, cfg)
-                    });
-                }
-            }
-
-            hairline(ui, p);
-
-            // 7. Proteção Modo Estúdio / God
-            if mac_setting_row_id(
-                ui,
-                "quick_safe_studio_guard",
-                "Proteção Modo Estúdio / God",
-                "Bloqueia dobra em Modo Estúdio quando a GTX está solta/com erro e pede confirmação antes de restaurar o Modo God.",
-                Some((
-                    if self.cfg.safe_studio_guard { "Protegido" } else { "Livre" },
-                    if self.cfg.safe_studio_guard { p.green } else { p.amber },
-                    if self.cfg.safe_studio_guard { p.green_soft } else { p.amber_soft },
-                )),
-                &mut self.cfg.safe_studio_guard,
-                true,
-                p,
-            ) {
-                self.save_cfg_checked();
-            }
-
-            hairline(ui, p);
-
-            // 8. Não suspender ao fechar a tampa (tomada)
-            let mut lid_no_sleep =
-                self.effective_toggle("quick_lid_no_sleep", self.pwr.no_sleep_lid_ac);
-            if mac_setting_row_id(
-                ui,
-                "quick_lid_no_sleep",
-                "Não suspender ao fechar a tampa (na tomada)",
-                "Mantém downloads, jogos e ventoinhas funcionando mesmo com a tampa fechada.",
-                None,
-                &mut lid_no_sleep,
-                true,
-                p,
-            ) {
-                self.set_pending_toggle("quick_lid_no_sleep", lid_no_sleep);
-                self.spawn_cfg_action("Atualizando opção da tampa...", move |cfg| {
-                    power::set_no_sleep_lid_ac(lid_no_sleep, cfg)
-                });
-            }
-        });
+    /// Proximo preset 3:2 abaixo do atual (ciclo: ... 1/2 -> 3/8 -> Nativa -> 3/4).
+    fn next_resolution_preset(&self) -> Option<surfaceapp_core::display::ResolutionPreset> {
+        let presets = &self.display_snap.presets_3_2;
+        if presets.len() < 2 { return None; }
+        let cur = self.display_snap.current?;
+        let idx = presets.iter().position(|pr| pr.width == cur.width && pr.height == cur.height);
+        Some(match idx {
+            Some(i) => presets[(i + 1) % presets.len()].clone(),
+            None => presets[0].clone(),
+        })
     }
 
     fn home_widget_spec(
@@ -2514,14 +2273,13 @@ impl SurfaceGuiApp {
                 )
             }
             HomeWidgetKind::GameHub => {
-                let n = self.cfg.game_resolutions.len();
-                (
-                    IconKind::Game,
-                    "Modo Jogo".to_string(),
-                    format!("{n} perfil(is) · GPU 1 GTX"),
-                    self.res_watcher_snap.active_game.is_some(),
-                    p.purple,
-                )
+                // Widget era "Modo Jogo"; pedido de mudar a resolucao aqui.
+                let next = self.next_resolution_preset();
+                let sub = match &next {
+                    Some(pr) => format!("Próxima: {}×{} · {}", pr.width, pr.height, pr.short_tag),
+                    None => "Sem preset disponível".to_string(),
+                };
+                (IconKind::Display, "Mudar resolução".to_string(), sub, next.is_some(), p.purple)
             }
             HomeWidgetKind::CleanMemory => {
                 let ws_mb = proc_mem::current_process_memory().working_set_kb as f64 / 1024.0;
@@ -2630,7 +2388,13 @@ impl SurfaceGuiApp {
                 self.navigate_to(Page::Power);
             }
             HomeWidgetKind::GameHub => {
-                self.navigate_to(Page::Gaming);
+                if let Some(pr) = self.next_resolution_preset() {
+                    let (w, h) = (pr.width, pr.height);
+                    self.spawn_action(&format!("Alterando tela para {w}×{h}..."), move || {
+                        let applied = display::set_display_mode(w, h, None)?;
+                        Ok(format!("Resolução alterada para {}!", applied.label()))
+                    });
+                }
             }
             HomeWidgetKind::CleanMemory => {
                 proc_mem::trim_working_set();
@@ -2938,7 +2702,7 @@ impl SurfaceGuiApp {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(
-                        "Reduza a resolução para ganhar muito mais FPS em jogos pesados (como Helldivers 2). Troque agora ou configure individualmente por jogo abaixo para mudar sozinho ao iniciar.",
+                        "Menos resolução = mais FPS. Por jogo, muda sozinho ao abrir.",
                     )
                     .size(11.6)
                     .color(p.text_secondary),
@@ -3049,7 +2813,7 @@ impl SurfaceGuiApp {
                 ui,
                 "gaming_res_auto",
                 "Trocar resolução automaticamente ao iniciar cada jogo",
-                "Quando um jogo configurado abaixo abrir, a tela muda sozinha para a resolução escolhida e volta à nativa ao fechar (funciona com jogos com anti-cheat).",
+                "Muda ao abrir o jogo, volta ao fechar.",
                 Some(auto_badge),
                 &mut res_auto,
                 true,
@@ -3084,7 +2848,7 @@ impl SurfaceGuiApp {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(
-                        "Escolha a GPU 1 (GTX 1660 Ti) e a resolução automática de cada jogo ou programa. Apps já abertos precisam ser reiniciados para migrar de GPU (use o botão 'Reiniciar app').",
+                        "GPU e resolução por jogo. App aberto: reinicie pra migrar.",
                     )
                     .size(11.6)
                     .color(p.text_secondary),
@@ -4923,6 +4687,48 @@ impl SurfaceGuiApp {
 
         match self.tools_tab {
             ToolsSubTab::Diagnostics => {
+                // Ponte saiu do Inicio : mora aqui em Sistema & Logs.
+                self.ui_ponte_card(ui, p);
+                glass_card(ui, p, |ui| {
+                    ui.label(egui::RichText::new("Tela e versão principal").size(14.5).strong());
+                    ui.add_space(6.0);
+                    // Segunda tela virtual: desligar economiza memoria de video.
+                    match vdisplay::detect_virtual_display() {
+                        Some(vd) => {
+                            let mut on = vd.enabled;
+                            if mac_setting_row_id(ui, "virtual_display", "Segunda tela virtual",
+                                &format!("{} ({}). Desligar libera memória de vídeo/DWM; religar volta igual. Não desliga com o painel físico apagado.", vd.name, vd.instance_id),
+                                Some((if on { "Ligada" } else { "Desligada" }, if on { p.green } else { p.text_muted }, if on { p.green_soft } else { p.bg_elevated })),
+                                &mut on, true, p) {
+                                if !on && self.auto_snap.screen_off {
+                                    self.push_toast("Painel físico apagado: acende a tela antes de desligar a virtual, pra não ficar sem imagem.", true);
+                                } else {
+                                    self.cfg.virtual_display_disabled = !on;
+                                    self.save_cfg_checked();
+                                    self.spawn_action(if on { "Ligando tela virtual..." } else { "Desligando tela virtual..." },
+                                        move || vdisplay::set_virtual_display_enabled(on));
+                                }
+                            }
+                        }
+                        None => { ui.label(egui::RichText::new("Segunda tela virtual não encontrada neste PC.").size(11.5).color(p.text_muted)); }
+                    }
+                    hairline(ui, p);
+                    let mut principal = self.cfg.alt_apps_principal;
+                    if mac_setting_row_id(ui, "alt_apps_principal", "Alt+Apps abre esta versão (principal)",
+                        "Ao instalar, esta versão vira a superior/principal do Alt+Apps e as versões anteriores (Downloads/prontos) são apagadas.",
+                        None, &mut principal, true, p) {
+                        self.cfg.alt_apps_principal = principal;
+                        self.save_cfg_checked();
+                    }
+                    if primary_button(ui, "Tornar esta a principal e apagar a anterior", p).clicked() {
+                        if !self.is_admin {
+                            let _ = surfaceapp_core::relaunch_as_admin(Some("--install"));
+                        } else {
+                            self.spawn_action("Instalando como principal (Alt+Apps)...", || install::install_all(|_| {}));
+                        }
+                    }
+                });
+                ui.add_space(10.0);
                 glass_card(ui, p, |ui| {
                     ui.label(
                         egui::RichText::new("Diagnóstico do sistema")
@@ -5155,11 +4961,10 @@ impl SurfaceGuiApp {
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(
-                                "• Guardião GTX separado em segundo plano (~1,5 a 2,5 MB de memória, 0% de processador parado) para soltar a tela sem travar.\n\
-                                 • Visual minimalista nativo do Windows 11 com modelo 3D interativo do Surface Book 3 (Laptop, Soltar Tela, Modo Estúdio, Tampa e Raio-X GTX).\n\
-                                 • Atalhos rápidos na tela inicial: Modo Esfriar, Desligar Pixels (Alt+P sem bloquear/suspender), Modo Boost e Configurações Rápidas.\n\
-                                 • Modo Jogo (desempenho, resolução automática individual por jogo 1/2, 3/8, 1/4, GPU 1 GTX sem bloqueios e automação) e Modo God com opções úteis e 100% reversíveis.\n\
-                                 • ViVeTool v0.3.4 (thebookisclosed, GPL-3.0) incluído sem alterações em tools\\ViVeTool.",
+                                "• Guardião GTX em segundo plano (~2 MB).
+• 3D interativo do Surface Book 3.
+• Modo Jogo e Modo God, tudo reversível.
+• ViVeTool incluído em tools/ViVeTool.",
                             )
                             .size(12.0)
                             .color(p.text_secondary),
@@ -5286,19 +5091,6 @@ fn slider_row(
     changed
 }
 
-fn alt_p_badge_spec(
-    enabled: bool,
-    hook_installed: bool,
-    p: &Palette,
-) -> (&'static str, Color32, Color32) {
-    if !enabled {
-        ("Desligado", p.text_muted, p.bg_elevated)
-    } else if hook_installed {
-        ("Ativo", p.green, p.green_soft)
-    } else {
-        ("Iniciando", p.amber, p.amber_soft)
-    }
-}
 
 fn vive_toggle_guard(
     is_admin: bool,

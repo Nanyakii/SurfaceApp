@@ -235,10 +235,50 @@ pub fn native_display_mode(supported: &[DisplayMode]) -> Option<DisplayMode> {
         .or_else(current_display_mode)
 }
 
+/// Fracoes reais da tela nativa que o driver nem sempre enumera (ex.: SB3 nao
+/// lista 2430x1620=3/4 nem 1620x1080=1/2 no EnumDisplaySettings). Sao sondadas
+/// com CDS_TEST (nao muda a tela) e so entram se o driver aceitar.
+pub fn fractional_candidates(native: DisplayMode) -> Vec<DisplayMode> {
+    let mut out = Vec::new();
+    for (num, den) in [(3u32,4u32),(2,3),(1,2),(3,8)] {
+        let w = (native.width * num / den) & !1;
+        let h = (native.height * num / den) & !1;
+        if w >= 640 && h >= 480 && (w,h) != (native.width, native.height) {
+            out.push(DisplayMode{width:w,height:h,refresh_hz:native.refresh_hz,bits_per_pel:32});
+        }
+    }
+    // Modos 3:2 conhecidos do SB3 entre as fracoes (1872=58%, 1248=38,5%)
+    if native.width==3240 && native.height==2160 {
+        for (w,h) in [(1872,1248),(1248,832)] {
+            out.push(DisplayMode{width:w,height:h,refresh_hz:native.refresh_hz,bits_per_pel:32});
+        }
+    }
+    out.sort_by_key(|m| std::cmp::Reverse(m.pixels())); out.dedup_by_key(|m| (m.width,m.height)); out
+}
+
+fn probed_fractional_modes(native: DisplayMode, enumerated: &[DisplayMode]) -> Vec<DisplayMode> {
+    use std::sync::Mutex as StdMutex;
+    static CACHE: StdMutex<Option<((u32,u32), Vec<DisplayMode>)>> = StdMutex::new(None);
+    if let Ok(c) = CACHE.lock() {
+        if let Some(((w,h), v)) = &*c { if (*w,*h)==(native.width,native.height) { return v.clone(); } }
+    }
+    let mut ok = Vec::new();
+    for cand in fractional_candidates(native) {
+        if enumerated.iter().any(|m| m.width==cand.width && m.height==cand.height) { continue; }
+        if test_display_mode(cand.width, cand.height) { ok.push(cand); }
+    }
+    if let Ok(mut c) = CACHE.lock() { *c = Some(((native.width,native.height), ok.clone())); }
+    ok
+}
+
 pub fn read_display_snapshot() -> DisplaySnapshot {
     let current = current_display_mode();
-    let supported_modes = enumerate_supported_modes();
+    let mut supported_modes = enumerate_supported_modes();
     let native = native_display_mode(&supported_modes);
+    if let Some(nat) = native {
+        for m in probed_fractional_modes(nat, &supported_modes) { supported_modes.push(m); }
+        supported_modes.sort_by(|a,b| b.pixels().cmp(&a.pixels()).then_with(|| b.width.cmp(&a.width)));
+    }
     let presets = match native {
         Some(nat) => build_presets(nat, &supported_modes),
         None => Vec::new(),
@@ -316,15 +356,13 @@ pub fn build_presets(native: DisplayMode, supported: &[DisplayMode]) -> Vec<Reso
         true,
     );
 
-    // 2. ~3/5 Alta (mesma proporcao, entre 100% e 50% — ex: 1872x1248 no Surface Book 3)
-    if let Some((m, exact)) = pick_closest_mode(&pool, native, 0.60, true, Some((0.53, 0.86))) {
-        push_unique(
-            "high",
-            "Alta",
-            format!("Alta ({} · {}×{})", m.aspect_label(), m.width, m.height),
-            m,
-            exact,
-        );
+    // 2. 3/4 (ex: 2430x1620 no 3240x2160)
+    if let Some((m, exact)) = pick_closest_mode(&pool, native, 0.75, true, Some((0.70, 0.82))) {
+        push_unique("three_quarters", "3/4", format!("3/4 ({}×{})", m.width, m.height), m, exact);
+    }
+    // 3. ~3/5 Alta (ex: 1872x1248 no Surface Book 3)
+    if let Some((m, exact)) = pick_closest_mode(&pool, native, 0.60, true, Some((0.53, 0.69))) {
+        push_unique("high", "Alta", format!("Alta ({} · {}×{})", m.aspect_label(), m.width, m.height), m, exact);
     }
 
     // 3. 1/2 (Metade da resolucao — ex: 1620x1080 no 3240x2160, 1500x1000 no 3000x2000)
@@ -345,31 +383,6 @@ pub fn build_presets(native: DisplayMode, supported: &[DisplayMode]) -> Vec<Reso
             format!("3/8 Leve ({} · {}×{})", m.aspect_label(), m.width, m.height),
             m,
             exact,
-        );
-    }
-
-    // 5. 1/4 (Metade da metade — ex: 810x540 se suportado, ou 800x600 mais proximo no SB3)
-    if let Some((m, exact)) = pick_closest_mode(&pool, native, 0.25, false, None) {
-        let title = if exact {
-            format!("1/4 Metade da metade ({}×{})", m.width, m.height)
-        } else {
-            format!("1/4 (~25% · {}×{})", m.width, m.height)
-        };
-        push_unique("quarter", "1/4", title, m, exact);
-    }
-
-    // 6. Minima (Ultra leve — ex: 640x480)
-    if let Some(&min_m) = pool
-        .iter()
-        .filter(|m| m.width >= 640 && m.height >= 480)
-        .min_by_key(|m| (m.pixels(), m.width))
-    {
-        push_unique(
-            "min",
-            "Mínima",
-            format!("Mínima Ultra Leve ({}×{})", min_m.width, min_m.height),
-            min_m,
-            false,
         );
     }
 
@@ -450,14 +463,11 @@ pub fn build_presets_3_2(native: DisplayMode, supported: &[DisplayMode]) -> Vec<
         true,
     );
 
-    if let Some((m, exact)) = pick_closest_mode(&pool, nat_32, 0.60, true, Some((0.53, 0.86))) {
-        push_unique(
-            "high",
-            "Alta",
-            format!("Alta (3:2 · {}×{})", m.width, m.height),
-            m,
-            exact,
-        );
+    if let Some((m, exact)) = pick_closest_mode(&pool, nat_32, 0.75, true, Some((0.70, 0.82))) {
+        push_unique("three_quarters", "3/4", format!("3/4 ({}×{})", m.width, m.height), m, exact);
+    }
+    if let Some((m, exact)) = pick_closest_mode(&pool, nat_32, 0.60, true, Some((0.53, 0.69))) {
+        push_unique("high", "Alta", format!("Alta (3:2 · {}×{})", m.width, m.height), m, exact);
     }
 
     if let Some((m, exact)) = pick_closest_mode(&pool, nat_32, 0.50, true, Some((0.46, 0.53))) {
@@ -476,29 +486,6 @@ pub fn build_presets_3_2(native: DisplayMode, supported: &[DisplayMode]) -> Vec<
             format!("3/8 Leve (3:2 · {}×{})", m.width, m.height),
             m,
             exact,
-        );
-    }
-
-    if let Some((m, exact)) = pick_closest_mode(&pool, nat_32, 0.25, true, Some((0.18, 0.30))) {
-        let title = if exact {
-            format!("1/4 Metade da metade ({}×{})", m.width, m.height)
-        } else {
-            format!("1/4 (~25% · {}×{})", m.width, m.height)
-        };
-        push_unique("quarter", "1/4", title, m, exact);
-    }
-
-    if let Some(&min_m) = pool
-        .iter()
-        .filter(|m| m.width >= 640 && m.height >= 480)
-        .min_by_key(|m| (m.pixels(), m.width))
-    {
-        push_unique(
-            "min",
-            "Mínima",
-            format!("Mínima 3:2 ({}×{})", min_m.width, min_m.height),
-            min_m,
-            false,
         );
     }
 
@@ -598,12 +585,25 @@ fn find_matching_devmode(width: u32, height: u32, preferred_hz: Option<u32>) -> 
     })
 }
 
+/// DEVMODE enumerado ou, p/ fracoes nao enumeradas (2430x1620, 1620x1080),
+/// construido a partir do modo atual. Quem chama sempre passa por CDS_TEST
+/// antes de aplicar, entao modo recusado pelo driver nunca muda a tela.
+fn devmode_for(width: u32, height: u32, preferred_hz: Option<u32>) -> Option<DEVMODEW> {
+    if let Some(dm) = find_matching_devmode(width, height, preferred_hz) { return Some(dm); }
+    let cur = current_display_mode()?;
+    let mut dm = find_matching_devmode(cur.width, cur.height, Some(cur.refresh_hz))?;
+    dm.dmPelsWidth = width; dm.dmPelsHeight = height;
+    if let Some(hz) = preferred_hz { dm.dmDisplayFrequency = hz; }
+    dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_DISPLAYFREQUENCY | DM_DISPLAYFIXEDOUTPUT;
+    Some(dm)
+}
+
 /// Non-destructive check (`CDS_TEST`) verifying whether `(width, height)` is accepted by the display driver.
 pub fn test_display_mode(width: u32, height: u32) -> bool {
     if width < 640 || height < 480 {
         return false;
     }
-    let Some(dm) = find_matching_devmode(width, height, None) else {
+    let Some(dm) = devmode_for(width, height, None) else {
         return false;
     };
     unsafe {
@@ -637,7 +637,7 @@ pub fn set_display_mode(
         }
     }
 
-    let dm = find_matching_devmode(width, height, preferred_hz).ok_or_else(|| {
+    let dm = devmode_for(width, height, preferred_hz).ok_or_else(|| {
         format!("A resolução {width}×{height} não é suportada pelo monitor atual.")
     })?;
 

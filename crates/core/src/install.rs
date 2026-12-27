@@ -190,11 +190,19 @@ pub fn install_all_for_user(
     on_progress("Iniciando o Guardião nativo...");
     let _ = run_schtasks(&["/Run", "/TN", "SurfaceApp-Vigia"]);
 
+    // Alt+Apps: esta versao vira a principal/superior e as anteriores somem.
+    let mut extra = String::new();
+    if cur_cfg.alt_apps_principal {
+        match make_principal_and_remove_previous(&dst_gui) {
+            Ok(msg) => extra = format!(" {msg}"),
+            Err(e) => extra = format!(" (Alt+Apps principal: {e})"),
+        }
+    }
     crate::log::append(
         "INSTALADOR",
         &format!("SurfaceApp v{APP_VERSION} instalado em {}", dst_dir.display()),
     );
-    Ok(format!("Instalado em {} e Guardião nativo iniciado!", dst_dir.display()))
+    Ok(format!("Instalado em {} e Guardião nativo iniciado!{extra}", dst_dir.display()))
 }
 
 pub fn uninstall_all(mut on_progress: impl FnMut(&str)) -> Result<String, String> {
@@ -471,4 +479,47 @@ mod tests {
         assert!(resolve_install_user_id(None, Some("WORKGROUP"), Some("MEUPC"), Some("SYSTEM")).is_err());
         assert!(resolve_install_user_id(None, Some("WORKGROUP"), Some("MEUPC"), Some("MEUPC$")).is_err());
     }
+}
+
+/// Alt+Apps abre ESTA versao: grava o ponteiro em C:\ProgramData\SurfaceApp\AltApps
+/// e apaga pastas/zips de versoes anteriores (Downloads e prontos), nunca a atual.
+pub fn make_principal_and_remove_previous(dst_gui: &Path) -> Result<String, String> {
+    let dir = Path::new(r"C:\ProgramData\SurfaceApp\AltApps");
+    let _ = fs::create_dir_all(dir);
+    let pointer = dir.join("surfaceapp-principal.txt");
+    fs::write(&pointer, format!("{}\r\nv{}\r\n", dst_gui.display(), APP_VERSION))
+        .map_err(|e| format!("ponteiro Alt+Apps: {e}"))?;
+    let removed = cleanup_previous_versions();
+    Ok(format!(
+        "Alt+Apps agora abre a v{APP_VERSION} (principal); {removed} item(ns) de versao anterior apagado(s)."
+    ))
+}
+
+fn cleanup_previous_versions() -> usize {
+    let mut removed = 0usize;
+    let mut roots: Vec<PathBuf> = vec![PathBuf::from(r"C:\ProgramData\SurfaceApp\releases")];
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        roots.push(Path::new(&home).join("Downloads"));
+    }
+    for root in roots {
+        let Ok(entries) = fs::read_dir(&root) else { continue };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let is_old_surfaceapp = name.contains("surfaceapp-v")
+                && !name.contains(&format!("v{APP_VERSION}"));
+            if !is_old_surfaceapp {
+                continue;
+            }
+            let path = entry.path();
+            let ok = if path.is_dir() {
+                fs::remove_dir_all(&path).is_ok()
+            } else {
+                fs::remove_file(&path).is_ok()
+            };
+            if ok {
+                removed += 1;
+            }
+        }
+    }
+    removed
 }

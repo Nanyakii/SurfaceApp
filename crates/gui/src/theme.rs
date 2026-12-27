@@ -205,7 +205,7 @@ pub fn apply_theme(ctx: &egui::Context, dark: bool) {
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.animation_time = 0.22; // toggles/nav com easing calmo, sem pulso
+    style.animation_time = 0.45; // animacao lenta e suave (menus, botoes, toggles), sem pulso
     style.spacing.item_spacing = Vec2::new(8.0, 6.0);
     style.spacing.button_padding = Vec2::new(12.0, 5.0);
     style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
@@ -537,17 +537,15 @@ pub fn nav_sidebar_row(
     let desired = Vec2::new(ui.available_width(), 32.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
 
-    let fill = if selected {
-        p.accent_soft
-    } else if resp.hovered() {
-        if p.dark {
-            Color32::from_rgba_unmultiplied(255, 255, 255, 10)
-        } else {
-            Color32::from_rgba_unmultiplied(15, 23, 42, 10)
-        }
+    // Fundo anima devagar entre repouso/hover/selecionado (sem salto seco).
+    let sel_t = ui.ctx().animate_bool_responsive(resp.id.with("sel"), selected);
+    let hov_t = ui.ctx().animate_bool_responsive(resp.id.with("hov"), resp.hovered() && !selected);
+    let hover_fill = if p.dark {
+        Color32::from_rgba_unmultiplied(255, 255, 255, 10)
     } else {
-        Color32::TRANSPARENT
+        Color32::from_rgba_unmultiplied(15, 23, 42, 10)
     };
+    let fill = lerp_color(lerp_color(Color32::TRANSPARENT, hover_fill, hov_t), p.accent_soft, sel_t);
 
     ui.painter().rect_filled(rect, CornerRadius::same(8), fill);
 
@@ -611,17 +609,10 @@ pub fn control_center_tile(
     let desired = Vec2::new(ui.available_width(), 56.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
 
-    let bg = if active {
-        if p.dark {
-            lerp_color(p.bg_card, accent, 0.14)
-        } else {
-            lerp_color(p.bg_card, accent, 0.08)
-        }
-    } else if resp.hovered() {
-        p.bg_card_hover
-    } else {
-        p.bg_card
-    };
+    let act_t = ui.ctx().animate_bool_responsive(resp.id.with("act"), active);
+    let hov_t = ui.ctx().animate_bool_responsive(resp.id.with("hov"), resp.hovered() && !active);
+    let active_bg = lerp_color(p.bg_card, accent, if p.dark { 0.14 } else { 0.08 });
+    let bg = lerp_color(lerp_color(p.bg_card, p.bg_card_hover, hov_t), active_bg, act_t);
 
     // Pressionado escurece na hora (feedback tátil Apple), sem borda.
     let bg = if resp.is_pointer_button_down_on() { lerp_color(bg, p.text_primary, 0.08) } else { bg };
@@ -743,6 +734,14 @@ pub fn glass_card<R>(ui: &mut Ui, p: &Palette, add_contents: impl FnOnce(&mut Ui
     resp.inner
 }
 
+/// Corta explicacao longa: fica a primeira frase, no maximo ~90 caracteres.
+pub fn short_subtitle(s: &str) -> String {
+    let first = s.split(". ").next().unwrap_or(s).trim().trim_end_matches('.');
+    if first.chars().count() <= 90 { return first.to_string(); }
+    let cut: String = first.chars().take(87).collect();
+    format!("{}…", cut.trim_end())
+}
+
 /// Linha de ajuste Apple HIG com ID estável so dynamic banners/search NEVER shift toggle state!
 pub fn mac_setting_row_id(
     ui: &mut Ui,
@@ -772,10 +771,12 @@ pub fn mac_setting_row_id(
                             pill_badge(ui, bt, fg, bg);
                         }
                     });
-                    if !subtitle.is_empty() {
+                    // Sem texto desnecessario: subtitulo = 1 frase curta, resto fora.
+                    let short = short_subtitle(subtitle);
+                    if !short.is_empty() {
                         ui.add(
                             egui::Label::new(
-                                egui::RichText::new(subtitle)
+                                egui::RichText::new(short)
                                     .size(11.0)
                                     .color(p.text_secondary),
                             )
@@ -848,34 +849,31 @@ pub fn pill_badge(ui: &mut Ui, text: &str, fg: Color32, bg: Color32) {
         });
 }
 
+/// Botao com hover/press animados devagar (fundo desliza, nao salta).
+fn animated_button(ui: &mut Ui, label: &str, fg: Color32, fill: Color32, strong: bool, p: &Palette) -> Response {
+    let id = ui.id().with(("anim_btn", label));
+    let hovered = ui.ctx().read_response(id).map(|r| r.hovered()).unwrap_or(false);
+    let hov_t = ui.ctx().animate_bool_responsive(id.with("hov"), hovered);
+    let bg = lerp_color(fill, p.text_primary, hov_t * 0.10);
+    let text = egui::RichText::new(label).size(13.0).color(fg);
+    let text = if strong { text.strong() } else { text };
+    ui.add(egui::Button::new(text).min_size(Vec2::new(0.0, 28.0)).fill(bg)
+        .stroke(Stroke::NONE).corner_radius(CornerRadius::same(8)))
+}
+
 /// Botão primário preenchido Apple HIG.
 pub fn primary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).strong().color(p.accent_text))
-        .min_size(Vec2::new(0.0, 28.0))
-        .fill(p.accent)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(8));
-    ui.add(btn)
+    animated_button(ui, label, p.accent_text, p.accent, true, p)
 }
 
 /// Botão secundário cinza Apple HIG.
 pub fn secondary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.accent))
-        .min_size(Vec2::new(0.0, 28.0))
-        .fill(p.bg_elevated)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(8));
-    ui.add(btn)
+    animated_button(ui, label, p.accent, p.bg_elevated, false, p)
 }
 
 /// Subtle danger/restore outline button.
 pub fn danger_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.red))
-        .min_size(Vec2::new(0.0, 28.0))
-        .fill(p.red_soft)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(8));
-    ui.add(btn)
+    animated_button(ui, label, p.red, p.red_soft, false, p)
 }
 
 /// Subtle hairline divider inside cards.

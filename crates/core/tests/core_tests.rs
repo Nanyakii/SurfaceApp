@@ -635,8 +635,9 @@ fn test_display_build_presets_surface_book_3_15_and_13_and_1080p_and_edges() {
     assert_eq!((half.width, half.height), (1620, 1080));
     assert!(half.is_exact_fraction);
     assert_eq!(find("three_eighths").map(|p| (p.width, p.height)), Some((1248, 832)));
-    assert_eq!(find("quarter").map(|p| (p.width, p.height)), Some((800, 600)));
-    assert_eq!(find("min").map(|p| (p.width, p.height)), Some((640, 480)));
+    // 1/4 800x600 e minima sairam (baixa demais, nao serve); 3/4 entra quando o driver aceita
+    assert!(find("quarter").is_none());
+    assert!(find("min").is_none());
     assert_eq!(find("1080p").map(|p| (p.width, p.height)), Some((1920, 1080)));
     assert_eq!(find("720p").map(|p| (p.width, p.height)), Some((1280, 720)));
 
@@ -649,9 +650,7 @@ fn test_display_build_presets_surface_book_3_15_and_13_and_1080p_and_edges() {
         m(640, 480),
     ];
     let p13 = build_presets(m(3000, 2000), &sb3_13);
-    let q13 = p13.iter().find(|p| p.id == "quarter").expect("quarter on 13.5");
-    assert_eq!((q13.width, q13.height), (750, 500));
-    assert!(q13.is_exact_fraction);
+    assert!(p13.iter().all(|p| p.id != "quarter"));
 
     // 3. Standard 1080p monitor (must not duplicate 1080p with native!)
     let fhd = vec![m(1920, 1080), m(1280, 720), m(960, 540), m(640, 480)];
@@ -681,7 +680,7 @@ fn test_display_live_enumeration_and_cds_test_all_presets() {
     assert!(!snap.supported_modes.is_empty());
     assert!(snap.presets.iter().any(|p| p.id == "native"));
     assert!(snap.presets.iter().any(|p| p.id == "half"));
-    assert!(snap.presets.iter().any(|p| p.id == "quarter"));
+    assert!(snap.presets.iter().all(|p| p.width >= 1024));
 
     // EVERY generated preset MUST pass Windows CDS_TEST cleanly!
     for pr in &snap.presets {
@@ -988,9 +987,9 @@ fn test_game_res_watcher_end_to_end_real_process_switch_and_restore() {
     let quarter = snap
         .presets
         .iter()
-        .find(|p| p.id == "quarter")
+        .find(|p| p.id == "half")
         .cloned()
-        .expect("quarter (1/4) preset");
+        .expect("half (1/2) preset");
 
     let dummy_exe = std::env::temp_dir().join(format!(
         "SurfaceAppResTestGame_{}.exe",
@@ -1296,9 +1295,9 @@ fn test_game_res_watcher_cross_handle_mutex_handoff_preserves_restore() {
     let quarter = snap
         .presets
         .iter()
-        .find(|p| p.id == "quarter")
+        .find(|p| p.id == "half")
         .cloned()
-        .expect("quarter preset");
+        .expect("half preset");
 
     let dummy_exe = std::env::temp_dir().join(format!(
         "SurfaceAppHandoffGame_{}.exe",
@@ -1924,4 +1923,25 @@ fn test_all_automation_keys_configurable() {
     assert_eq!((d.game_click_cursor_vk, d.game_click_pos_vk, d.game_silent_vk, d.game_macro_trigger_vk), (0x75, 0x76, 0x78, 0x31));
     assert_eq!(sanitize_macro_trigger_vk(0x7C), 0x7C); // F13
     assert_eq!(sanitize_macro_trigger_vk(0x75), 0x31); // F6 nao e gatilho -> 1
+}
+
+#[test]
+fn test_fractional_candidates_sb3() {
+    use surfaceapp_core::display::{fractional_candidates, DisplayMode};
+    let nat = DisplayMode { width: 3240, height: 2160, refresh_hz: 60, bits_per_pel: 32 };
+    let wh: Vec<(u32,u32)> = fractional_candidates(nat).iter().map(|m| (m.width, m.height)).collect();
+    assert!(wh.contains(&(2430, 1620)), "3/4: {wh:?}");
+    assert!(wh.contains(&(2160, 1440)), "2/3: {wh:?}");
+    assert!(wh.contains(&(1872, 1248)), "alta: {wh:?}");
+    assert!(wh.contains(&(1620, 1080)), "1/2 metade: {wh:?}");
+    assert!(wh.contains(&(1248, 832)), "leve: {wh:?}");
+    assert!(!wh.contains(&(800, 600)));
+    // build_presets com pool incluindo 3/4 sondado
+    let m = |w,h| DisplayMode{width:w,height:h,refresh_hz:60,bits_per_pel:32};
+    let pool = vec![m(3240,2160),m(2430,1620),m(1872,1248),m(1620,1080),m(1248,832),m(800,600),m(640,480)];
+    let presets = surfaceapp_core::display::build_presets_3_2(nat, &pool);
+    let ids: Vec<&str> = presets.iter().map(|p| p.id).collect();
+    assert_eq!(ids, vec!["native","three_quarters","high","half","three_eighths"]);
+    assert!(surfaceapp_core::vdisplay::is_virtual_display_id(r"ROOT\DISPLAY\0000", ""));
+    assert!(!surfaceapp_core::vdisplay::is_virtual_display_id(r"PCI\VEN_8086&DEV_8A56", "Intel Iris Plus"));
 }

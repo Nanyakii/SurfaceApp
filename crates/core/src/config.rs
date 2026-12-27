@@ -303,6 +303,12 @@ pub struct Config {
     pub api_enabled: bool,
     #[serde(default = "default_api_port")]
     pub api_port: u16,
+    /// Alt+Apps abre a versao instalada como principal; ao instalar, apaga versoes anteriores.
+    #[serde(default = "default_true")]
+    pub alt_apps_principal: bool,
+    /// Segunda tela virtual (VDD) desativada pelo usuario p/ economizar memoria de video.
+    #[serde(default)]
+    pub virtual_display_disabled: bool,
     /// Backups de valores originais dos ajustes da aba Jogo / God
     pub tweak_backups: BTreeMap<String, String>,
 
@@ -382,6 +388,8 @@ impl Default for Config {
             game_macro_trigger_vk: default_macro_trigger_vk(),
             api_enabled: true,
             api_port: default_api_port(),
+            alt_apps_principal: true,
+            virtual_display_disabled: false,
             tweak_backups: BTreeMap::new(),
             game_res_auto_enabled: true,
             game_resolutions: BTreeMap::new(),
