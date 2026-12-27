@@ -115,10 +115,10 @@ pub const GOD_TWEAKS: &[GodTweakDef] = &[
         needs_admin: true,
         needs_explorer_restart: false,
     },
-    // --- Sistema & Surface Book 3 ---
+    // --- Sistema & Surface Book ---
     GodTweakDef {
         id: "disable_fast_startup",
-        category: "Sistema & Surface Book 3",
+        category: "Sistema & Surface Book",
         title: "Desligamento completo do computador",
         description: "Garante que ao desligar o PC ele realmente reinicie limpo — evita bugs da GTX e da tela ao ligar.",
         note: "Requer Administrador. No SSD do Surface continua bem rápido.",
@@ -127,7 +127,7 @@ pub const GOD_TWEAKS: &[GodTweakDef] = &[
     },
     GodTweakDef {
         id: "long_paths",
-        category: "Sistema & Surface Book 3",
+        category: "Sistema & Surface Book",
         title: "Permitir nomes de pastas muito longos",
         description: "Remove o antigo limite de 260 caracteres em nomes de arquivos e pastas.",
         note: "Requer Administrador.",

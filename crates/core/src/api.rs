@@ -1,4 +1,4 @@
-//! Ponte/API local do SurfaceApp (v0.6.0) — para o Muse trabalhar sem
+//! Ponte/API local do SurfaceApp (v0.6.0) — para qualquer IA trabalhar sem
 //! depender de tecla fisica (F6/F7/F9...) nem de tecla sintetica.
 //!
 //! Seguranca:

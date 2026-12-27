@@ -100,7 +100,7 @@ pub struct AutomationSettings {
 }
 
 /// Opcoes da tecla de marcar posicao: (VK, rotulo). F13 e o padrao porque nao
-/// conflita com app de print (F8) nem existe no teclado fisico; o Muse envia
+/// conflita com app de print (F8) nem existe no teclado fisico; qualquer IA envia
 /// via SendInput e o hook aceita tecla injetada so nos atalhos de jogo.
 pub const SAVE_POS_KEYS: &[(u32, &str)] = &[
     (0x77, "F8"),
@@ -117,8 +117,8 @@ pub const DEFAULT_SAVE_POS_VK: u32 = 0x7C; // F13
 
 /// Todas as teclas oferecidas pros atalhos da automacao (v0.6.0).
 /// F13-F24 nao existem no teclado fisico do Surface: servem como tecla
-/// "so do Muse" via SendInput, sem conflitar com jogo/app nenhum.
-/// F1-F12 continuam disponiveis pra uso fisico .
+/// "so da IA" via SendInput, sem conflitar com jogo/app nenhum.
+/// F1-F12 continuam disponiveis pra uso fisico.
 pub const HOTKEY_KEYS: &[(u32, &str)] = &[
     (0x70, "F1"), (0x71, "F2"), (0x72, "F3"), (0x73, "F4"),
     (0x74, "F5"), (0x75, "F6"), (0x76, "F7"), (0x77, "F8"),
@@ -421,7 +421,7 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
 
                 // Game Automation hotkeys (ONLY active when enabled by user).
                 // Aceita tecla INJETADA (SendInput) de proposito: e assim que o
-                // Muse ativa a automacao remotamente. Antes o bloco inteiro
+                // A IA ativa a automacao remotamente. Antes o bloco inteiro
                 // ficava dentro de `if !injected` e o F8 sintetico era ignorado
                 // (e ainda abria o app de print). Macro da tecla 1, Alt+P e Esc
                 // continuam so fisicos acima, entao o macro nao se auto-dispara.

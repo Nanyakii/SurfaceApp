@@ -117,7 +117,7 @@ fn default_macro_134_last_key() -> u8 {
 }
 
 /// Tecla padrao de marcar posicao: F13 (0x7C). Nao existe no teclado fisico do
-/// Surface e nao abre app de print como o F8; o Muse consegue enviar via SendInput.
+/// Surface e nao abre app de print como o F8; qualquer IA consegue enviar via SendInput.
 fn default_game_save_pos_vk() -> u32 {
     crate::screen_off::DEFAULT_SAVE_POS_VK
 }
@@ -313,7 +313,7 @@ pub struct Config {
     /// Velocidade da sequencia: ms entre um clique e o proximo lugar.
     #[serde(default = "default_click_seq_interval_ms")]
     pub click_seq_interval_ms: u32,
-    /// Ponte/API local (127.0.0.1 + token) para o Muse controlar a automacao
+    /// Ponte/API local (127.0.0.1 + token) para qualquer IA controlar a automacao
     /// direto, sem depender de F fisico nem de tecla injetada.
     #[serde(default = "default_true")]
     pub api_enabled: bool,

@@ -2,6 +2,15 @@
 
 Todas as versões registradas, da mais nova para a mais antiga, com o que cada uma adicionou.
 
+## v0.6.5 — 27/12/2026
+
+- **Compatível com todos os Surface Books da Microsoft**: 1, 2 e 3, telas 13,5" (3000×2000) e 15" (3240×2160). O modelo é detectado no sistema e as resoluções continuam vindo dos modos reais do driver, para qualquer tamanho de tela.
+- **Windows 11 preferencial, Windows 10 suportado**: no Windows 11 funciona tudo, sem aviso. No Windows 10, recurso que só existe no 11 não aparece e não tenta funcionar; em Sistema & Logs fica a opção "Somente Windows 11" explicando, com modelo e Windows detectados.
+- **Linux e outros sistemas**: download continua possível, e o zip traz `surfaceapp-linux.sh`, que reconhece o sistema e avisa que infelizmente só funciona no Windows.
+- **Conexão de IA genérica**: a ponte/API local agora é apresentada como conectar qualquer IA, não uma específica. Mesma API local com token, só em 127.0.0.1.
+- **Animações conferidas e corrigidas**: menu lateral, widgets, botões e interruptores já animavam com interpolação suave; as abas segmentadas de Modo Jogo e Sistema & Logs, que trocavam seco, passaram a animar igual. Sem peso novo, continua leve.
+- Executável recompilado da fonte limpa, sem caminho pessoal nas strings.
+
 ## v0.6.4 — 27/12/2026
 
 - **Qualquer tecla**: em Modo Jogo > Tela Apagada & Automação > Teclas, cada ação ganhou o botão "Apertar tecla", que captura a tecla apertada em seguida, além da lista completa: F1 a F24, A a Z, 0 a 9, numpad, setas, Espaço, Enter, Tab, Backspace, Esc, Caps, Insert, Delete, Home, End, PageUp, PageDown, Pause, Scroll, Print, Ctrl, Shift, Alt, Win, Menu e pontuação. Vale para clicar no cursor, marcar posição, clicar na posição, clique silencioso, gatilho do macro e sequência. Conflito de tecla troca entre as ações.

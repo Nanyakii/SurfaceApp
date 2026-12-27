@@ -34,6 +34,7 @@ use surfaceapp_core::screen_off::{
 };
 use surfaceapp_core::vive::{ViveState, ViveStatus, VIVETOOL_BUNDLED_VERSION, VIVE_FEATURES};
 use surfaceapp_core::vdisplay;
+use surfaceapp_core::compat::{detected_book, windows11_only_note, windows_kind};
 use surfaceapp_core::{
     api as core_api, battery, desktop_cap, display, gaming, god, gpu_prefs, gtx, install, kbd_led, log, power,
     proc_mem, screen_off, vive, APP_VERSION,
@@ -156,7 +157,7 @@ pub struct SurfaceGuiApp {
 
     // Native Win32 Screen Off & Game Automation Engine (guarantees cleanup on Drop!)
     screen_auto: std::sync::Arc<ScreenAutomationHandle>,
-    // Ponte/API local (127.0.0.1 + token) para o Muse controlar sem tecla fisica
+    // Ponte/API local (127.0.0.1 + token) para qualquer IA controlar sem tecla fisica
     api_server: Option<ApiServer>,
     api_state: ApiSharedState,
     api_cmd_rx: Receiver<ApiCommand>,
@@ -1311,7 +1312,7 @@ impl eframe::App for SurfaceGuiApp {
                 } else {
                     None
                 };
-                if nav_sidebar_row(
+                if windows_kind().shows_windows11_only() && nav_sidebar_row(
                     ui,
                     IconKind::Windows,
                     "Windows 11",
@@ -1691,7 +1692,8 @@ impl eframe::App for SurfaceGuiApp {
                         Page::God => self.ui_god(ui, &p),
                         Page::Guardian => self.ui_guardian(ui, &p),
                         Page::Power => self.ui_power(ui, &p),
-                        Page::WindowsFeatures => self.ui_vive(ui, &p),
+                        Page::WindowsFeatures if windows_kind().shows_windows11_only() => self.ui_vive(ui, &p),
+                        Page::WindowsFeatures => self.ui_tools_and_logs(ui, &p),
                             Page::ToolsAndLogs => self.ui_tools_and_logs(ui, &p),
                         }
                     });
@@ -1706,7 +1708,7 @@ impl SurfaceGuiApp {
     fn ui_ponte_card(&mut self, ui: &mut Ui, p: &Palette) {
         glass_card(ui, p, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Ponte para o Muse").size(13.0).strong());
+                ui.label(egui::RichText::new("Conectar qualquer IA").size(13.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (txt, col) = if self.api_server.is_some() {
                         ("Ativa", p.green)
@@ -1719,7 +1721,7 @@ impl SurfaceGuiApp {
                 });
             });
             ui.add(egui::Label::new(egui::RichText::new(
-                "API local com token pro Muse controlar clique, macro e tela.",
+                "API local com token pra qualquer IA controlar clique, macro e tela.",
             ).size(11.0).color(p.text_secondary)).wrap());
             if let Some(err) = &self.api_error {
                 ui.label(egui::RichText::new(err).size(11.0).color(p.red));
@@ -2516,7 +2518,7 @@ impl SurfaceGuiApp {
             if def.title.to_ascii_lowercase().contains(&q)
                 || def.description.to_ascii_lowercase().contains(&q)
             {
-                hits.push((def.title, "Windows 11", Page::WindowsFeatures));
+                if windows_kind().shows_windows11_only() { hits.push((def.title, "Windows 11", Page::WindowsFeatures)); }
             }
         }
 
@@ -2574,6 +2576,7 @@ impl SurfaceGuiApp {
                         ];
                         for (t, lbl) in tabs {
                             let active = self.gaming_tab == t;
+                            let act_t = ui.ctx().animate_bool_responsive(ui.id().with(("gaming_tab", lbl)), active);
                             let btn = egui::Button::new(
                                 egui::RichText::new(lbl).size(12.3).strong().color(if active {
                                     p.accent
@@ -2581,7 +2584,7 @@ impl SurfaceGuiApp {
                                     p.text_secondary
                                 }),
                             )
-                            .fill(if active { p.accent_soft } else { Color32::TRANSPARENT })
+                            .fill(theme::lerp_color(Color32::TRANSPARENT, p.accent_soft, act_t))
                             .stroke(Stroke::NONE)
                             .corner_radius(CornerRadius::same(6));
                             if ui.add(btn).clicked() {
@@ -3521,7 +3524,7 @@ impl SurfaceGuiApp {
                 ui,
                 "auto_game_enabled",
                 "Automação para jogos",
-                &format!("{} clica no cursor. {} marca o ponto, {} clica nele. {} alterna o clique com a tela apagada. Pela API, o Muse faz tudo sem tecla.", hotkey_label(self.cfg.game_click_cursor_vk), hotkey_label(self.cfg.game_save_pos_vk), hotkey_label(self.cfg.game_click_pos_vk), hotkey_label(self.cfg.game_silent_vk)),
+                &format!("{} clica no cursor. {} marca o ponto, {} clica nele. {} alterna o clique com a tela apagada. Pela API, qualquer IA faz tudo sem tecla.", hotkey_label(self.cfg.game_click_cursor_vk), hotkey_label(self.cfg.game_save_pos_vk), hotkey_label(self.cfg.game_click_pos_vk), hotkey_label(self.cfg.game_silent_vk)),
                 None,
                 &mut auto_on,
                 true,
@@ -3559,7 +3562,7 @@ impl SurfaceGuiApp {
                 // Todas as teclas trocaveis (F1-F24...). Conflito troca entre acoes.
                 ui.label(egui::RichText::new("Teclas").size(13.0).strong());
                 ui.add(egui::Label::new(egui::RichText::new(
-                    "Qualquer tecla: aperte Apertar tecla e depois a tecla, ou escolha na lista. F13 a F24 são só do Muse.",
+                    "Qualquer tecla: aperte Apertar tecla e depois a tecla, ou escolha na lista. F13 a F24 são teclas virtuais pra IA.",
                 ).size(11.0).color(p.text_secondary)).wrap());
                 ui.add_space(6.0);
                 if let Some(vk) = self.key_selector_row(ui, p, "cursor", "Clicar no cursor", self.cfg.game_click_cursor_vk, HOTKEY_KEYS) {
@@ -3860,7 +3863,7 @@ impl SurfaceGuiApp {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(
-                        "Apenas opções reais que deixam o Windows 11 mais ágil, limpo e confiável no Surface Book 3 — tudo reversível com 1 clique.",
+                        "Apenas opções reais que deixam o Windows 11 mais ágil, limpo e confiável em todos os Surface Books — tudo reversível com 1 clique.",
                     )
                     .size(11.6)
                     .color(p.text_secondary),
@@ -3979,7 +3982,7 @@ impl SurfaceGuiApp {
         for cat in [
             "Interface & Agilidade",
             "Limpeza & Privacidade",
-            "Sistema & Surface Book 3",
+            "Sistema & Surface Book",
         ] {
             let items: Vec<_> = GOD_TWEAKS
                 .iter()
@@ -4439,7 +4442,7 @@ impl SurfaceGuiApp {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(
-                        "Usa o controle nativo do Windows 11 para equilibrar temperatura, silêncio e velocidade no Surface Book 3 — sem planos conflitantes.",
+                        "Usa o controle nativo do Windows 11 para equilibrar temperatura, silêncio e velocidade no Surface Book — sem planos conflitantes.",
                     )
                     .size(11.6)
                     .color(p.text_secondary),
@@ -4811,6 +4814,7 @@ impl SurfaceGuiApp {
                         (ToolsSubTab::About, "Sobre & Instalar"),
                     ] {
                         let active = self.tools_tab == tab;
+                        let act_t = ui.ctx().animate_bool_responsive(ui.id().with(("tools_tab", lbl)), active);
                         let btn = egui::Button::new(
                             egui::RichText::new(lbl).size(12.3).strong().color(if active {
                                 p.accent
@@ -4818,7 +4822,7 @@ impl SurfaceGuiApp {
                                 p.text_secondary
                             }),
                         )
-                        .fill(if active { p.accent_soft } else { Color32::TRANSPARENT })
+                        .fill(theme::lerp_color(Color32::TRANSPARENT, p.accent_soft, act_t))
                         .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(6));
                         if ui.add(btn).clicked() {
@@ -4978,6 +4982,15 @@ impl SurfaceGuiApp {
                 });
             }
             ToolsSubTab::Logs => {
+                if let Some(note) = windows11_only_note(windows_kind()) {
+                    glass_card(ui, p, |ui| {
+                        ui.label(egui::RichText::new("Somente Windows 11").size(14.5).strong());
+                        ui.add_space(4.0);
+                        ui.label(egui::RichText::new(note).size(11.5).color(p.text_secondary));
+                        ui.label(egui::RichText::new(format!("Detectado: {} · {}", detected_book().label(), windows_kind().label())).size(11.5).color(p.text_muted));
+                    });
+                    ui.add_space(10.0);
+                }
                 glass_card(ui, p, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(
@@ -5099,7 +5112,7 @@ impl SurfaceGuiApp {
                         theme::draw_windows_logo(ui.painter(), r, p.dark);
                         ui.label(
                             egui::RichText::new(format!(
-                                "SurfaceApp v{APP_VERSION}  —  Rust Nativo para Surface Book 3"
+                                "SurfaceApp v{APP_VERSION}  —  Rust Nativo para Surface Book 1, 2 e 3"
                             ))
                             .size(15.5)
                             .strong(),
@@ -5110,7 +5123,7 @@ impl SurfaceGuiApp {
                         egui::Label::new(
                             egui::RichText::new(
                                 "• Guardião GTX em segundo plano (~2 MB).
-• 3D interativo do Surface Book 3.
+• 3D interativo do Surface Book.
 • Modo Jogo e Modo God, tudo reversível.
 • ViVeTool incluído em tools/ViVeTool.",
                             )

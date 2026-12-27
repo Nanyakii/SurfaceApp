@@ -1,12 +1,20 @@
 # SurfaceApp — ferramenta de otimização e automação para Microsoft Surface no Windows
 
-Painel de controle, otimização e automação para notebook Microsoft Surface com Windows, escrito em Rust puro e testado no Surface Book 3. Um executável leve, sem Electron e sem WebView, com interface no estilo das Human Interface Guidelines da Apple, modo claro e escuro. Reúne macro de cliques, automação com qualquer tecla, tela apagada com a sessão desbloqueada, perfis de energia e economia de bateria num lugar só.
+Painel de controle, otimização e automação para notebook Microsoft Surface com Windows, escrito em Rust puro e compatível com todos os Surface Books da Microsoft, 1, 2 e 3, em todos os tamanhos de tela, 13,5 e 15 polegadas. Um executável leve, sem Electron e sem WebView, com interface no estilo das Human Interface Guidelines da Apple, modo claro e escuro. Reúne macro de cliques, automação com qualquer tecla, tela apagada com a sessão desbloqueada, perfis de energia e economia de bateria num lugar só.
 
-Versão atual: **v0.6.4**. Histórico completo em [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **v0.6.5**. Histórico completo em [CHANGELOG.md](CHANGELOG.md).
 
 ## Baixar o programa (.exe)
 
 O executável pronto para baixar fica na página de releases do repositório: [github.com/Nanyakii/SurfaceApp/releases](https://github.com/Nanyakii/SurfaceApp/releases). Baixe o zip da versão mais nova, extraia e abra `surfaceapp.exe`. Se a release ainda não estiver publicada, o zip pronto é gerado a partir deste código com o `build.bat` abaixo.
+
+## Compatibilidade
+
+- **Todos os Surface Books da Microsoft**: Surface Book 1, Surface Book 2 e Surface Book 3, nos tamanhos 13,5" (3000×2000) e 15" (3240×2160). As resoluções oferecidas vêm sempre dos modos reais que o driver da sua tela aceita, então funciona em qualquer tamanho.
+- **Windows 11 é o preferencial**: nele funciona tudo, do Windows 10 e do 11.
+- **Windows 10**: funciona, mas recurso que só existe no Windows 11 não aparece nem tenta funcionar. Em Sistema & Logs fica o aviso "Somente Windows 11" explicando.
+- **Linux e outros sistemas**: o download continua disponível aqui, mas o programa só funciona no Windows. O zip traz `surfaceapp-linux.sh`, que reconhece o sistema e avisa isso sem fingir que roda.
+- Continua leve: Rust puro, sem Electron, sem WebView, executável único otimizado para tamanho.
 
 ## O que ele faz
 
@@ -15,7 +23,7 @@ O executável pronto para baixar fica na página de releases do repositório: [g
 - **Automação de cliques**: clique no cursor, clique em posição marcada e sequência de cliques em vários lugares, um depois do outro, com velocidade configurável de 50 ms a 30 s. Até 50 lugares salvos.
 - **Qualquer tecla**: cada ação pode ser disparada pela tecla que você quiser, capturada ao apertar, ou escolhida numa lista completa com F1 a F24, letras, números, numpad, setas e modificadores. Se duas ações usarem a mesma tecla, elas trocam entre si.
 - **Macro configurável**: sequência de teclas com gatilho trocável, adicionar e remover teclas na tela.
-- **API local**: ponte HTTP só em `127.0.0.1`, protegida por token, para consultar estado e disparar ações de automação sem tecla física nem sintética. Sem comando arbitrário e sem acesso à rede.
+- **API local para qualquer IA**: ponte HTTP só em `127.0.0.1`, protegida por token, para consultar estado e disparar ações de automação sem tecla física nem sintética. Sem comando arbitrário e sem acesso à rede.
 - **Energia e sistema**: planos de energia, preferências de GPU por aplicativo, bateria, segunda tela virtual e ferramentas do Windows num lugar só.
 - **Guardião**: processo companheiro que mantém o app principal de pé e cuida da instalação como principal.
 
@@ -28,7 +36,15 @@ O executável pronto para baixar fica na página de releases do repositório: [g
 
 ## Imagens
 
-As imagens de exemplo ficam em `docs/imagens`, com as telas de Início e de automação nos modos claro e escuro, mostrando como o programa funciona. Prévia desenhada é rotulada como prévia; print real da última versão entra na mesma pasta quando publicado.
+![Início claro](docs/imagens/inicio-claro.png)
+
+![Início escuro](docs/imagens/inicio-escuro.png)
+
+![Automação claro](docs/imagens/automacao-claro.png)
+
+![Automação escuro](docs/imagens/automacao-escuro.png)
+
+Prévias desenhadas das telas, rotuladas como prévias. Print real fica em `docs/imagens/print-real-modo-jogo-v0.6.4.png` quando publicado.
 
 ## Compilar
 
@@ -50,7 +66,7 @@ Observação: o ícone `assets/app.ico` de cada crate não está neste repositó
 
 ## Versões
 
-Um commit por versão, da v0.4.6 até a v0.6.4, cada um descrevendo o que a versão adicionou. A v0.2.0 é a mais antiga localizada, só restou o executável dela fora deste repositório, e o código entre a v0.2.0 e a v0.4.6 não foi localizado. Detalhe de cada versão em [CHANGELOG.md](CHANGELOG.md).
+Um commit por versão, da v0.4.6 até a v0.6.5, cada um descrevendo o que a versão adicionou. A v0.2.0 é a mais antiga localizada, só restou o executável dela fora deste repositório, e o código entre a v0.2.0 e a v0.4.6 não foi localizado. Detalhe de cada versão em [CHANGELOG.md](CHANGELOG.md).
 
 ## Licença
 
@@ -58,4 +74,4 @@ Projeto pessoal, publicado para portfólio. Ainda sem licença definida, não é
 
 ## Palavras-chave
 
-Surface, Surface Book, Surface Hub, Microsoft, Windows, notebook Microsoft, ferramenta de otimização para Surface, automação, macro, tela apagada, economia de bateria, Rust.
+Surface, Surface Book, Surface Book 1, Surface Book 2, Surface Book 3, Surface Hub, Microsoft, Windows, notebook Microsoft, ferramenta de otimização para Surface, automação, macro, tela apagada, economia de bateria, Rust.
