@@ -192,32 +192,32 @@ pub fn apply_theme(ctx: &egui::Context, dark: bool) {
 
     visuals.widgets.noninteractive.bg_fill = p.bg_card;
     visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
-    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(12);
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(10);
 
     visuals.widgets.inactive.bg_fill = p.bg_elevated;
     visuals.widgets.inactive.weak_bg_fill = p.bg_elevated;
     visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-    visuals.widgets.inactive.corner_radius = CornerRadius::same(10);
+    visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
 
     visuals.widgets.hovered.bg_fill = p.bg_card_hover;
     visuals.widgets.hovered.weak_bg_fill = p.bg_card_hover;
     visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    visuals.widgets.hovered.corner_radius = CornerRadius::same(10);
+    visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
 
     visuals.widgets.active.bg_fill = p.accent_soft;
     visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.accent);
-    visuals.widgets.active.corner_radius = CornerRadius::same(10);
+    visuals.widgets.active.corner_radius = CornerRadius::same(8);
 
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = Vec2::new(10.0, 8.0);
-    style.spacing.button_padding = Vec2::new(14.0, 7.0);
-    style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
-    style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(14.0));
-    style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(20.0));
-    style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
-    style.spacing.window_margin = Margin::same(14);
+    style.spacing.item_spacing = Vec2::new(8.0, 6.0);
+    style.spacing.button_padding = Vec2::new(12.0, 5.0);
+    style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
+    style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
+    style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(17.0));
+    style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(11.0));
+    style.spacing.window_margin = Margin::same(12);
     ctx.set_style(style);
 }
 
@@ -517,16 +517,17 @@ fn draw_windows_logo_tinted(painter: &egui::Painter, rect: Rect, color: Color32)
 
 /// Quiet minimalist sidebar section divider / label.
 pub fn nav_section_label(ui: &mut Ui, title: &str, p: &Palette) {
-    ui.add_space(11.0);
+    ui.add_space(16.0);
     ui.horizontal(|ui| {
-        ui.add_space(10.0);
+        ui.add_space(8.0);
         ui.label(
             egui::RichText::new(title)
-                .size(12.0)
+                .size(11.0)
+                .strong()
                 .color(p.text_muted),
         );
     });
-    ui.add_space(3.0);
+    ui.add_space(4.0);
 }
 
 /// Authentic Wintoys / Windows 11 Fluent NavigationView row:
@@ -539,7 +540,7 @@ pub fn nav_sidebar_row(
     badge: Option<(&str, Color32)>,
     p: &Palette,
 ) -> Response {
-    let desired = Vec2::new(ui.available_width(), 34.0);
+    let desired = Vec2::new(ui.available_width(), 28.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
 
     let fill = if selected {
@@ -554,17 +555,17 @@ pub fn nav_sidebar_row(
         Color32::TRANSPARENT
     };
 
-    ui.painter().rect_filled(rect, CornerRadius::same(10), fill);
+    ui.painter().rect_filled(rect, CornerRadius::same(8), fill);
 
     // Apple HIG sidebar: selected row is a quiet filled shape, no side bar.
 
     let icon_col = if selected { p.accent } else { p.text_secondary };
-    let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + 21.0, rect.center().y), Vec2::splat(14.5));
+    let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + 16.0, rect.center().y), Vec2::splat(14.0));
     draw_icon(ui.painter(), icon_rect, icon, icon_col);
 
     let text_col = if selected { p.text_primary } else { p.text_secondary };
     ui.painter().text(
-        Pos2::new(rect.left() + 37.0, rect.center().y),
+        Pos2::new(rect.left() + 32.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(13.0),
@@ -601,7 +602,7 @@ pub fn control_center_tile(
     accent: Color32,
     p: &Palette,
 ) -> Response {
-    let desired = Vec2::new(ui.available_width(), 68.0);
+    let desired = Vec2::new(ui.available_width(), 56.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
 
     let bg = if active {
@@ -624,19 +625,19 @@ pub fn control_center_tile(
         p.border
     };
 
-    ui.painter().rect_filled(rect, CornerRadius::same(12), bg);
+    ui.painter().rect_filled(rect, CornerRadius::same(10), bg);
     let _ = border;
 
     // Clipped painter guarantees zero overflow at any window width or DPI
     let clip = ui.painter().with_clip_rect(rect.shrink2(Vec2::new(8.0, 2.0)));
 
-    let well_center = Pos2::new(rect.left() + 26.0, rect.center().y);
+    let well_center = Pos2::new(rect.left() + 24.0, rect.center().y);
     let well_bg = if active {
         accent
     } else {
         Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), if p.dark { 26 } else { 20 })
     };
-    clip.circle_filled(well_center, 15.0, well_bg);
+    clip.circle_filled(well_center, 14.0, well_bg);
     let icon_fg = if active {
         if p.dark { Color32::from_rgb(18, 22, 30) } else { Color32::WHITE }
     } else {
@@ -649,7 +650,7 @@ pub fn control_center_tile(
         icon_fg,
     );
 
-    let tx = rect.left() + 50.0;
+    let tx = rect.left() + 46.0;
     clip.text(
         Pos2::new(tx, rect.center().y - 8.5),
         egui::Align2::LEFT_CENTER,
@@ -737,12 +738,12 @@ pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
 
 /// Full-width Wintoys / Fluent calm card container (always aligns cleanly to the grid!).
 pub fn glass_card<R>(ui: &mut Ui, p: &Palette, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
-    let target_w = (ui.available_width() - 30.0).max(160.0);
+    let target_w = (ui.available_width() - 32.0).max(160.0);
     let resp = egui::Frame::new()
         .fill(p.bg_card)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::same(16))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(16, 12))
         .show(ui, |ui| {
             ui.set_min_width(target_w);
             add_contents(ui)
@@ -764,7 +765,7 @@ pub fn mac_setting_row_id(
     ui.push_id(id, |ui| {
         let mut changed = false;
         let total_w = ui.available_width();
-        let left_w = (total_w - 60.0).max(120.0);
+        let left_w = (total_w - 56.0).max(120.0);
 
         ui.horizontal(|ui| {
             let left_resp = ui.allocate_ui_with_layout(
@@ -774,7 +775,7 @@ pub fn mac_setting_row_id(
                     ui.set_max_width(left_w);
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(title).size(14.0).color(p.text_primary));
+                        ui.label(egui::RichText::new(title).size(13.0).color(p.text_primary));
                         if let Some((bt, fg, bg)) = badge {
                             pill_badge(ui, bt, fg, bg);
                         }
@@ -783,7 +784,7 @@ pub fn mac_setting_row_id(
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(subtitle)
-                                    .size(12.0)
+                                    .size(11.0)
                                     .color(p.text_secondary),
                             )
                             .wrap(),
@@ -831,12 +832,12 @@ pub fn banner_card<R>(
     _border: Color32,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> R {
-    let target_w = (ui.available_width() - 26.0).max(160.0);
+    let target_w = (ui.available_width() - 24.0).max(160.0);
     egui::Frame::new()
         .fill(fill)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::symmetric(13, 9))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_min_width(target_w);
             add_contents(ui)
@@ -849,48 +850,48 @@ pub fn pill_badge(ui: &mut Ui, text: &str, fg: Color32, bg: Color32) {
     egui::Frame::new()
         .fill(bg)
         .corner_radius(CornerRadius::same(20))
-        .inner_margin(Margin::symmetric(8, 2))
+        .inner_margin(Margin::symmetric(7, 1))
         .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).size(12.0).color(fg));
+            ui.label(egui::RichText::new(text).size(11.0).color(fg));
         });
 }
 
 /// Primary Fluent accent button.
 pub fn primary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(14.0).color(p.accent_text))
+    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.accent_text))
         .fill(p.accent)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(10));
+        .corner_radius(CornerRadius::same(8));
     ui.add(btn)
 }
 
 /// Subtle secondary Fluent button.
 pub fn secondary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(14.0).color(p.accent))
+    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.accent))
         .fill(p.bg_elevated)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(10));
+        .corner_radius(CornerRadius::same(8));
     ui.add(btn)
 }
 
 /// Subtle danger/restore outline button.
 pub fn danger_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(14.0).color(p.red))
+    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.red))
         .fill(p.red_soft)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(10));
+        .corner_radius(CornerRadius::same(8));
     ui.add(btn)
 }
 
 /// Subtle hairline divider inside cards.
 pub fn hairline(ui: &mut Ui, p: &Palette) {
-    ui.add_space(4.0);
+    ui.add_space(8.0);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
     ui.painter().line_segment(
         [Pos2::new(rect.left(), rect.center().y), Pos2::new(rect.right(), rect.center().y)],
         Stroke::new(1.0_f32, p.border),
     );
-    ui.add_space(4.0);
+    ui.add_space(8.0);
 }
 
 /// Crisp Fluent-style crescent moon polygon via exact circle-circle intersection:

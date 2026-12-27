@@ -993,7 +993,7 @@ impl eframe::App for SurfaceGuiApp {
         if !self.cfg.sidebar_collapsed {
             let sidebar_resp = egui::SidePanel::left("wintoys_sidebar")
                 .resizable(false)
-                .exact_width(226.0)
+                .exact_width(208.0)
                 .frame(
                     egui::Frame::new()
                         .fill(p.bg_sidebar)
@@ -1001,7 +1001,7 @@ impl eframe::App for SurfaceGuiApp {
                         .inner_margin(Margin {
                             left: 10,
                             right: 10,
-                            top: 14,
+                            top: 12,
                             bottom: 12,
                         }),
                 )
@@ -1010,7 +1010,7 @@ impl eframe::App for SurfaceGuiApp {
                     ui.horizontal(|ui| {
                         ui.add_space(4.0);
                         let (icon_rect, _) =
-                            ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+                            ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
                         ui.painter().rect_filled(
                             icon_rect,
                             CornerRadius::same(8),
@@ -1024,14 +1024,14 @@ impl eframe::App for SurfaceGuiApp {
 
                         let info_w = (ui.available_width() - 32.0).max(90.0);
                         ui.allocate_ui_with_layout(
-                            Vec2::new(info_w, 30.0),
+                            Vec2::new(info_w, 28.0),
                             egui::Layout::top_down(egui::Align::LEFT),
                             |ui| {
                                 ui.set_max_width(info_w);
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 ui.label(
                                     egui::RichText::new("SurfaceApp")
-                                        .size(13.8)
+                                        .size(13.0)
                                         .strong()
                                         .color(p.text_primary),
                                 );
@@ -1040,7 +1040,7 @@ impl eframe::App for SurfaceGuiApp {
                                         egui::RichText::new(format!(
                                             "i7-1065G7 · v{APP_VERSION}"
                                         ))
-                                        .size(9.9)
+                                        .size(10.0)
                                         .color(p.text_muted),
                                     )
                                     .truncate(),
@@ -1267,12 +1267,12 @@ impl eframe::App for SurfaceGuiApp {
         // 2. SEAMLESS MINIMALIST TOP HEADER (Sidebar toggle, Back/Forward, Title, Search, Refresh)
         // =====================================================================
         let top_resp = egui::TopBottomPanel::top("wintoys_toolbar")
-            .exact_height(48.0)
+            .exact_height(52.0)
             .frame(
                 egui::Frame::new()
                     .fill(p.bg_toolbar)
                     .stroke(Stroke::NONE)
-                    .inner_margin(Margin::symmetric(20, 8)),
+                    .inner_margin(Margin::symmetric(20, 10)),
             )
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
@@ -1319,7 +1319,7 @@ impl eframe::App for SurfaceGuiApp {
                     ui.add_space(6.0);
                     ui.label(
                         egui::RichText::new(self.page.title())
-                            .size(16.5)
+                            .size(17.0)
                             .strong()
                             .color(p.text_primary),
                     );
@@ -1485,7 +1485,7 @@ impl eframe::App for SurfaceGuiApp {
             .frame(
                 egui::Frame::new()
                     .fill(p.bg_canvas)
-                    .inner_margin(Margin::symmetric(22, 16)),
+                    .inner_margin(Margin::symmetric(20, 20)),
             )
             .show(ctx, |ui| {
                 // Busy / Toast notification strip
@@ -1516,14 +1516,19 @@ impl eframe::App for SurfaceGuiApp {
                     .id_salt(("main_scroll", self.page as u8, self.gaming_tab as u8, self.tools_tab as u8))
                     .enable_scrolling(!hovering_3d)
                     .auto_shrink([false; 2])
-                    .show(ui, |ui| match self.page {
+                    .show(ui, |ui| {
+                        // Largura de leitura (Apple HIG): conteúdo não estica
+                        // até a borda em janela larga; grupo fica junto do controle.
+                        ui.set_max_width(760.0);
+                        match self.page {
                         Page::Home => self.ui_home(ui, &p),
                         Page::Gaming => self.ui_gaming(ui, &p),
                         Page::God => self.ui_god(ui, &p),
                         Page::Guardian => self.ui_guardian(ui, &p),
                         Page::Power => self.ui_power(ui, &p),
                         Page::WindowsFeatures => self.ui_vive(ui, &p),
-                        Page::ToolsAndLogs => self.ui_tools_and_logs(ui, &p),
+                            Page::ToolsAndLogs => self.ui_tools_and_logs(ui, &p),
+                        }
                     });
             });
     }
@@ -3461,14 +3466,14 @@ impl SurfaceGuiApp {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new("Tela apagada")
-                        .size(14.0)
+                        .size(13.0)
                         .strong(),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.auto_snap.screen_off {
-                        ui.label(egui::RichText::new("Apagada").size(12.0).color(p.text_secondary));
+                        ui.label(egui::RichText::new("Apagada").size(11.0).color(p.text_secondary));
                     } else {
-                        ui.label(egui::RichText::new("Normal").size(12.0).color(p.text_secondary));
+                        ui.label(egui::RichText::new("Normal").size(11.0).color(p.text_secondary));
                     }
                 });
             });
@@ -3477,7 +3482,7 @@ impl SurfaceGuiApp {
                     egui::RichText::new(
                         "Alt+P apaga e acende. Esc Esc acende com automação ligada.",
                     )
-                    .size(11.6)
+                    .size(11.0)
                     .color(p.text_secondary),
                 )
                 .wrap(),
@@ -3503,7 +3508,7 @@ impl SurfaceGuiApp {
             });
         });
 
-        ui.add_space(10.0);
+        ui.add_space(16.0);
 
         // Card 2: Native Auto-Clicker & Macro Engine (F6, F7, F8, F9, opt-in Key 1)
         glass_card(ui, p, |ui| {
@@ -3533,14 +3538,14 @@ impl SurfaceGuiApp {
                         None => format!("{save_key} sem ponto salvo"),
                     };
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(if self.auto_snap.click_cursor_active { "F6 ligado" } else { "F6 pausado" }).size(12.0).color(if self.auto_snap.click_cursor_active { p.green } else { p.text_secondary }));
-                        ui.label(egui::RichText::new("·").size(12.0).color(p.text_muted));
-                        ui.label(egui::RichText::new(if self.auto_snap.click_pos_active { "F7 ligado" } else { "F7 pausado" }).size(12.0).color(if self.auto_snap.click_pos_active { p.green } else { p.text_secondary }));
-                        ui.label(egui::RichText::new("·").size(12.0).color(p.text_muted));
-                        ui.label(egui::RichText::new(pos).size(12.0).color(p.text_secondary));
+                        ui.label(egui::RichText::new(if self.auto_snap.click_cursor_active { "F6 ligado" } else { "F6 pausado" }).size(11.0).color(if self.auto_snap.click_cursor_active { p.green } else { p.text_secondary }));
+                        ui.label(egui::RichText::new("·").size(11.0).color(p.text_muted));
+                        ui.label(egui::RichText::new(if self.auto_snap.click_pos_active { "F7 ligado" } else { "F7 pausado" }).size(11.0).color(if self.auto_snap.click_pos_active { p.green } else { p.text_secondary }));
+                        ui.label(egui::RichText::new("·").size(11.0).color(p.text_muted));
+                        ui.label(egui::RichText::new(pos).size(11.0).color(p.text_secondary));
                         if self.auto_snap.total_clicks > 0 {
-                            ui.label(egui::RichText::new("·").size(12.0).color(p.text_muted));
-                            ui.label(egui::RichText::new(format!("{} cliques", self.auto_snap.total_clicks)).size(12.0).color(p.text_secondary));
+                            ui.label(egui::RichText::new("·").size(11.0).color(p.text_muted));
+                            ui.label(egui::RichText::new(format!("{} cliques", self.auto_snap.total_clicks)).size(11.0).color(p.text_secondary));
                         }
                     });
                 }
@@ -3549,11 +3554,11 @@ impl SurfaceGuiApp {
 
                 // Tecla de marcar como menu, valor atual na linha (Apple HIG)
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Tecla de marcar posição").size(14.0));
+                    ui.label(egui::RichText::new("Tecla de marcar posição").size(13.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut changed = false;
                         egui::ComboBox::from_id_salt("save_pos_key_menu")
-                            .selected_text(egui::RichText::new(save_pos_key_label(self.cfg.game_save_pos_vk)).size(14.0).color(p.accent))
+                            .selected_text(egui::RichText::new(save_pos_key_label(self.cfg.game_save_pos_vk)).size(13.0).color(p.accent))
                             .show_ui(ui, |ui| {
                                 for (vk, lbl) in SAVE_POS_KEYS {
                                     if ui.selectable_value(&mut self.cfg.game_save_pos_vk, *vk, *lbl).changed() {
@@ -3572,7 +3577,7 @@ impl SurfaceGuiApp {
                 // F7 Saved Position Interval Presets
                 ui.label(
                     egui::RichText::new("Intervalo do F7")
-                        .size(14.0),
+                        .size(13.0),
                 );
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
@@ -3604,7 +3609,7 @@ impl SurfaceGuiApp {
                         }
                     }
 
-                    ui.label(egui::RichText::new("Outro (s):").size(11.5).color(p.text_secondary));
+                    ui.label(egui::RichText::new("Outro (s):").size(11.0).color(p.text_secondary));
                     if ui
                         .add(
                             egui::TextEdit::singleline(&mut self.custom_pos_sec_buf)
@@ -3634,7 +3639,7 @@ impl SurfaceGuiApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         egui::RichText::new("Intervalo F6 no cursor (ms):")
-                            .size(12.2)
+                            .size(11.0)
                             .color(p.text_secondary),
                     );
                     if ui
@@ -3655,7 +3660,7 @@ impl SurfaceGuiApp {
                     ui.add_space(12.0);
                     ui.label(
                         egui::RichText::new("Botão do mouse:")
-                            .size(12.2)
+                            .size(11.0)
                             .color(p.text_secondary),
                     );
                     if secondary_button(
@@ -3725,7 +3730,7 @@ impl SurfaceGuiApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         egui::RichText::new(format!("Sequência: {macro_seq_label}"))
-                            .size(12.2)
+                            .size(11.0)
                             .color(p.text_secondary),
                     );
                     ui.add_space(12.0);
@@ -3908,7 +3913,7 @@ impl SurfaceGuiApp {
             glass_card(ui, p, |ui| {
                 ui.label(
                     egui::RichText::new(cat)
-                        .size(13.8)
+                        .size(13.0)
                         .strong()
                         .color(p.accent),
                 );
@@ -4258,7 +4263,7 @@ impl SurfaceGuiApp {
         glass_card(ui, p, |ui| {
             ui.label(
                 egui::RichText::new("Plano B (se algo travar o soltar da tela)")
-                    .size(13.8)
+                    .size(13.0)
                     .strong(),
             );
             ui.add(
