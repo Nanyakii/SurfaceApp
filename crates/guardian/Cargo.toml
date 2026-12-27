@@ -1,0 +1,18 @@
+[package]
+name = "surfaceapp-guardian"
+version.workspace = true
+edition.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "surfaceapp-guardian"
+path = "src/main.rs"
+
+[dependencies]
+surfaceapp-core = { path = "../core" }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Accessibility",
+] }

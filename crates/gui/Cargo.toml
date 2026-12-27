@@ -1,0 +1,23 @@
+[package]
+name = "surfaceapp"
+version.workspace = true
+edition.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "surfaceapp"
+path = "src/main.rs"
+
+[dependencies]
+surfaceapp-core = { path = "../core" }
+eframe = { version = "0.31", default-features = false, features = ["glow"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_WindowsAndMessaging",
+] }
