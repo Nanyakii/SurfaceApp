@@ -465,19 +465,19 @@ mod tests {
     #[test]
     fn test_resolve_install_user_id() {
         assert_eq!(
-            resolve_install_user_id(Some("peter"), Some("WORKGROUP"), Some("SURFACEPETER"), Some("SYSTEM")),
-            Ok("peter".to_string())
+            resolve_install_user_id(Some("usuario"), Some("WORKGROUP"), Some("MEUPC"), Some("SYSTEM")),
+            Ok("usuario".to_string())
         );
         assert_eq!(
-            resolve_install_user_id(None, Some("WORKGROUP"), Some("SURFACEPETER"), Some("peter")),
-            Ok("SURFACEPETER\\peter".to_string())
+            resolve_install_user_id(None, Some("WORKGROUP"), Some("MEUPC"), Some("usuario")),
+            Ok("MEUPC\\peter".to_string())
         );
         assert_eq!(
-            resolve_install_user_id(None, Some("SURFACEPETER"), Some("SURFACEPETER"), Some("peter")),
-            Ok("SURFACEPETER\\peter".to_string())
+            resolve_install_user_id(None, Some("MEUPC"), Some("MEUPC"), Some("usuario")),
+            Ok("MEUPC\\peter".to_string())
         );
-        assert!(resolve_install_user_id(None, Some("WORKGROUP"), Some("SURFACEPETER"), Some("SYSTEM")).is_err());
-        assert!(resolve_install_user_id(None, Some("WORKGROUP"), Some("SURFACEPETER"), Some("SURFACEPETER$")).is_err());
+        assert!(resolve_install_user_id(None, Some("WORKGROUP"), Some("MEUPC"), Some("SYSTEM")).is_err());
+        assert!(resolve_install_user_id(None, Some("WORKGROUP"), Some("MEUPC"), Some("MEUPC$")).is_err());
     }
 }
 
