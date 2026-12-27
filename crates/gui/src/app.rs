@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 use surfaceapp_core::battery::BatterySnapshot;
 use surfaceapp_core::config::{
-    common_dir, default_home_widgets, install_dir, Config, GameResolutionRule, GuardianStatus,
+    common_dir, default_home_widgets, install_dir, ClickPoint, Config, GameResolutionRule, GuardianStatus,
     HomeWidgetKind, PersistentState,
 };
 use surfaceapp_core::desktop_cap::DesktopFrame;
@@ -195,6 +195,8 @@ pub struct SurfaceGuiApp {
     gpu_exc_buf: String,
     custom_pos_sec_buf: String,
     custom_cursor_ms_buf: String,
+    custom_seq_ms_buf: String,
+    capturing_key: Option<&'static str>,
     picking_exe: bool,
 
     // Tools & Logs
@@ -231,7 +233,36 @@ fn automation_settings_from_cfg(cfg: &Config) -> AutomationSettings {
         game_click_pos_vk: cfg.game_click_pos_vk,
         game_silent_vk: cfg.game_silent_vk,
         game_macro_trigger_vk: cfg.game_macro_trigger_vk,
+        game_click_seq_vk: cfg.game_click_seq_vk,
+        click_seq_positions: cfg.click_seq_positions.iter().map(|p| (p.x, p.y)).collect(),
+        click_seq_interval_ms: cfg.click_seq_interval_ms,
     }
+}
+
+fn egui_key_to_vk(key: egui::Key) -> Option<u32> {
+    use egui::Key::*;
+    Some(match key {
+        ArrowLeft => 0x25, ArrowUp => 0x26, ArrowRight => 0x27, ArrowDown => 0x28,
+        Escape => 0x1B, Tab => 0x09, Backspace => 0x08, Enter => 0x0D, Space => 0x20,
+        Insert => 0x2D, Delete => 0x2E, Home => 0x24, End => 0x23,
+        PageUp => 0x21, PageDown => 0x22,
+        Colon | Semicolon => 0xBA, Comma => 0xBC, Backslash | Pipe => 0xDC,
+        Slash | Questionmark => 0xBF, OpenBracket | OpenCurlyBracket => 0xDB,
+        CloseBracket | CloseCurlyBracket => 0xDD, Backtick => 0xC0,
+        Minus => 0xBD, Period => 0xBE, Plus | Equals => 0xBB, Quote => 0xDE,
+        Num0 => 0x30, Num1 => 0x31, Num2 => 0x32, Num3 => 0x33, Num4 => 0x34,
+        Num5 => 0x35, Num6 => 0x36, Num7 => 0x37, Num8 => 0x38, Num9 => 0x39,
+        A => 0x41, B => 0x42, C => 0x43, D => 0x44, E => 0x45, F => 0x46,
+        G => 0x47, H => 0x48, I => 0x49, J => 0x4A, K => 0x4B, L => 0x4C,
+        M => 0x4D, N => 0x4E, O => 0x4F, P => 0x50, Q => 0x51, R => 0x52,
+        S => 0x53, T => 0x54, U => 0x55, V => 0x56, W => 0x57, X => 0x58,
+        Y => 0x59, Z => 0x5A,
+        F1 => 0x70, F2 => 0x71, F3 => 0x72, F4 => 0x73, F5 => 0x74, F6 => 0x75,
+        F7 => 0x76, F8 => 0x77, F9 => 0x78, F10 => 0x79, F11 => 0x7A, F12 => 0x7B,
+        F13 => 0x7C, F14 => 0x7D, F15 => 0x7E, F16 => 0x7F, F17 => 0x80, F18 => 0x81,
+        F19 => 0x82, F20 => 0x83, F21 => 0x84, F22 => 0x85, F23 => 0x86, F24 => 0x87,
+        _ => return None,
+    })
 }
 
 impl SurfaceGuiApp {
@@ -301,6 +332,7 @@ impl SurfaceGuiApp {
         let gpu_exc_buf = cfg.gpu_excecoes.join("\n");
         let custom_pos_sec_buf = format!("{:.2}", cfg.click_pos_interval_ms as f64 / 1000.0);
         let custom_cursor_ms_buf = cfg.click_cursor_interval_ms.to_string();
+        let custom_seq_ms_buf = cfg.click_seq_interval_ms.to_string();
         let initial_gaming = gaming::read_gaming_snapshot_with_options(&cfg, false);
         // Avoid synchronous HID enumeration on frame 1; refreshed in background telemetry worker
         let initial_kbd_led = kbd_led::KeyboardLedState::from_level(cfg.kbd_led_level, false);
@@ -373,6 +405,8 @@ impl SurfaceGuiApp {
             gpu_exc_buf,
             custom_pos_sec_buf,
             custom_cursor_ms_buf,
+            custom_seq_ms_buf,
+            capturing_key: None,
             picking_exe: false,
             tool_running: false,
             tool_title: String::new(),
@@ -495,10 +529,12 @@ impl SurfaceGuiApp {
                     "save_pos": hotkey_label(self.cfg.game_save_pos_vk),
                     "silent": hotkey_label(self.cfg.game_silent_vk),
                     "macro_trigger": hotkey_label(self.cfg.game_macro_trigger_vk),
+                    "click_seq": hotkey_label(self.cfg.game_click_seq_vk),
                 },
                 "intervals_ms": {
                     "click_cursor": self.cfg.click_cursor_interval_ms,
                     "click_pos": self.cfg.click_pos_interval_ms,
+                    "click_seq": self.cfg.click_seq_interval_ms,
                     "macro": self.cfg.macro_134_interval_ms,
                 },
                 "right_button": self.cfg.click_right_button,
@@ -972,6 +1008,30 @@ impl eframe::App for SurfaceGuiApp {
         self.auto_snap = self.screen_auto.snapshot();
         self.res_watcher_snap = self.res_watcher.snapshot();
 
+        // Posicoes marcadas pela tecla entram na sequencia e sao salvas.
+        {
+            let snap_pts: Vec<ClickPoint> = self.auto_snap.click_seq_positions.iter().map(|(x, y)| ClickPoint { x: *x, y: *y }).collect();
+            if snap_pts != self.cfg.click_seq_positions {
+                self.cfg.click_seq_positions = snap_pts;
+                self.save_cfg_checked();
+            }
+        }
+        // Captura "aperte qualquer tecla" pros atalhos.
+        if let Some(action) = self.capturing_key {
+            let pressed = ctx.input(|i| i.events.iter().find_map(|e| match e {
+                egui::Event::Key { key, pressed: true, .. } => Some(*key),
+                _ => None,
+            }));
+            if let Some(key) = pressed {
+                if let Some(vk) = egui_key_to_vk(key) {
+                    self.capturing_key = None;
+                    self.set_automation_key(action, vk);
+                    self.push_toast(format!("Tecla {} salva.", hotkey_label(vk)), false);
+                }
+            }
+            ctx.request_repaint();
+        }
+
         // Sync back F9 silent mode toggle if user pressed F9 globally
         if self.auto_snap.silent_when_screen_off != self.cfg.click_silent_when_screen_off {
             self.cfg.click_silent_when_screen_off = self.auto_snap.silent_when_screen_off;
@@ -1066,6 +1126,7 @@ impl eframe::App for SurfaceGuiApp {
         } else if self.auto_snap.screen_off
             || self.auto_snap.click_cursor_active
             || self.auto_snap.click_pos_active
+            || self.auto_snap.click_seq_active
         {
             250
         } else if self.page == Page::Home
@@ -3343,11 +3404,15 @@ impl SurfaceGuiApp {
         });
     }
 
-    fn key_selector_row(ui: &mut Ui, p: &Palette, id: &str, label: &str, current: u32, options: &[(u32, &str)]) -> Option<u32> {
+    fn key_selector_row(&mut self, ui: &mut Ui, p: &Palette, id: &'static str, label: &str, current: u32, options: &[(u32, &str)]) -> Option<u32> {
         let mut chosen = None;
+        let capturing = self.capturing_key == Some(id);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(label).size(13.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if secondary_button(ui, if capturing { "Aperte uma tecla…" } else { "Apertar tecla" }, p).clicked() {
+                    self.capturing_key = if capturing { None } else { Some(id) };
+                }
                 egui::ComboBox::from_id_salt(id)
                     .selected_text(egui::RichText::new(hotkey_label(current)).size(13.0).color(p.accent))
                     .show_ui(ui, |ui| {
@@ -3365,12 +3430,13 @@ impl SurfaceGuiApp {
 
     /// Troca a tecla de uma acao; se outra acao ja usa, elas trocam entre si.
     fn set_automation_key(&mut self, action: &str, vk: u32) {
-        let fields: [(&str, u32); 5] = [
+        let fields: [(&str, u32); 6] = [
             ("cursor", self.cfg.game_click_cursor_vk),
             ("pos", self.cfg.game_click_pos_vk),
             ("save", self.cfg.game_save_pos_vk),
             ("silent", self.cfg.game_silent_vk),
             ("macro", self.cfg.game_macro_trigger_vk),
+            ("seq", self.cfg.game_click_seq_vk),
         ];
         let old = fields.iter().find(|(n, _)| *n == action).map(|(_, v)| *v).unwrap_or(vk);
         for (name, cur) in fields {
@@ -3380,6 +3446,7 @@ impl SurfaceGuiApp {
                     "pos" => self.cfg.game_click_pos_vk = old,
                     "save" => self.cfg.game_save_pos_vk = old,
                     "silent" => self.cfg.game_silent_vk = old,
+                    "seq" => self.cfg.game_click_seq_vk = old,
                     _ => self.cfg.game_macro_trigger_vk = old,
                 }
             }
@@ -3389,6 +3456,7 @@ impl SurfaceGuiApp {
             "pos" => self.cfg.game_click_pos_vk = vk,
             "save" => self.cfg.game_save_pos_vk = vk,
             "silent" => self.cfg.game_silent_vk = vk,
+            "seq" => self.cfg.game_click_seq_vk = vk,
             _ => self.cfg.game_macro_trigger_vk = vk,
         }
         self.sync_automation_cfg();
@@ -3491,23 +3559,26 @@ impl SurfaceGuiApp {
                 // Todas as teclas trocaveis (F1-F24...). Conflito troca entre acoes.
                 ui.label(egui::RichText::new("Teclas").size(13.0).strong());
                 ui.add(egui::Label::new(egui::RichText::new(
-                    "F13 a F24 não existem no teclado: são teclas só do Muse, sem conflitar com jogo. Pela API nem tecla precisa.",
+                    "Qualquer tecla: aperte Apertar tecla e depois a tecla, ou escolha na lista. F13 a F24 são só do Muse.",
                 ).size(11.0).color(p.text_secondary)).wrap());
                 ui.add_space(6.0);
-                if let Some(vk) = Self::key_selector_row(ui, p, "key_cursor", "Clicar no cursor", self.cfg.game_click_cursor_vk, HOTKEY_KEYS) {
+                if let Some(vk) = self.key_selector_row(ui, p, "cursor", "Clicar no cursor", self.cfg.game_click_cursor_vk, HOTKEY_KEYS) {
                     self.set_automation_key("cursor", vk);
                 }
-                if let Some(vk) = Self::key_selector_row(ui, p, "key_save", "Marcar posição", self.cfg.game_save_pos_vk, HOTKEY_KEYS) {
+                if let Some(vk) = self.key_selector_row(ui, p, "save", "Marcar posição", self.cfg.game_save_pos_vk, HOTKEY_KEYS) {
                     self.set_automation_key("save", vk);
                 }
-                if let Some(vk) = Self::key_selector_row(ui, p, "key_pos", "Clicar na posição", self.cfg.game_click_pos_vk, HOTKEY_KEYS) {
+                if let Some(vk) = self.key_selector_row(ui, p, "pos", "Clicar na posição", self.cfg.game_click_pos_vk, HOTKEY_KEYS) {
                     self.set_automation_key("pos", vk);
                 }
-                if let Some(vk) = Self::key_selector_row(ui, p, "key_silent", "Clique silencioso", self.cfg.game_silent_vk, HOTKEY_KEYS) {
+                if let Some(vk) = self.key_selector_row(ui, p, "silent", "Clique silencioso", self.cfg.game_silent_vk, HOTKEY_KEYS) {
                     self.set_automation_key("silent", vk);
                 }
-                if let Some(vk) = Self::key_selector_row(ui, p, "key_macro", "Gatilho do macro", self.cfg.game_macro_trigger_vk, MACRO_TRIGGER_KEYS) {
+                if let Some(vk) = self.key_selector_row(ui, p, "macro", "Gatilho do macro", self.cfg.game_macro_trigger_vk, MACRO_TRIGGER_KEYS) {
                     self.set_automation_key("macro", vk);
+                }
+                if let Some(vk) = self.key_selector_row(ui, p, "seq", "Clicar na sequência", self.cfg.game_click_seq_vk, HOTKEY_KEYS) {
+                    self.set_automation_key("seq", vk);
                 }
                 hairline(ui, p);
 
@@ -3632,6 +3703,83 @@ impl SurfaceGuiApp {
                 ) {
                     self.sync_automation_cfg();
                     self.save_cfg_checked();
+                }
+
+                hairline(ui, p);
+
+                // Sequencia de cliques em varias posicoes (v0.6.4)
+                ui.label(egui::RichText::new(format!("Sequência de cliques ({})", hotkey_label(self.cfg.game_click_seq_vk))).size(13.0).strong());
+                ui.add(egui::Label::new(egui::RichText::new(
+                    format!("Mova o cursor e aperte {} em cada lugar, um depois do outro. {} clica 1, 2, 3… e volta ao 1.", hotkey_label(self.cfg.game_save_pos_vk), hotkey_label(self.cfg.game_click_seq_vk)),
+                ).size(11.0).color(p.text_secondary)).wrap());
+                ui.add_space(6.0);
+                {
+                    let n = self.cfg.click_seq_positions.len();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(format!("{n} lugar(es)")).size(11.0).color(p.text_secondary));
+                        if secondary_button(ui, "+ Adicionar lugar", p).clicked() {
+                            if let Some((x, y)) = self.screen_auto.cursor_pos() {
+                                if self.cfg.click_seq_positions.len() < 50 {
+                                    self.cfg.click_seq_positions.push(ClickPoint { x, y });
+                                    self.screen_auto.set_click_seq_positions(self.cfg.click_seq_positions.iter().map(|q| (q.x, q.y)).collect());
+                                    self.save_cfg_checked();
+                                }
+                            }
+                        }
+                        if secondary_button(ui, "− Remover lugar", p).clicked() {
+                            self.cfg.click_seq_positions.pop();
+                            self.screen_auto.set_click_seq_positions(self.cfg.click_seq_positions.iter().map(|q| (q.x, q.y)).collect());
+                            self.save_cfg_checked();
+                        }
+                        if n > 0 && secondary_button(ui, "Limpar", p).clicked() {
+                            self.cfg.click_seq_positions.clear();
+                            self.screen_auto.set_click_seq_positions(Vec::new());
+                            self.save_cfg_checked();
+                        }
+                        let seq_on = self.auto_snap.click_seq_active;
+                        if primary_button(ui, if seq_on { "Parar sequência" } else { "Começar sequência" }, p).clicked() {
+                            self.screen_auto.set_click_seq_active(!seq_on);
+                        }
+                    });
+                    let mut remove_idx: Option<usize> = None;
+                    for (i, pt) in self.cfg.click_seq_positions.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            let next = self.auto_snap.click_seq_active && self.auto_snap.click_seq_next == i;
+                            ui.label(egui::RichText::new(format!("{}. {}, {}", i + 1, pt.x, pt.y)).size(11.0).color(if next { p.green } else { p.text_secondary }));
+                            if secondary_button(ui, "Remover", p).clicked() { remove_idx = Some(i); }
+                        });
+                    }
+                    if let Some(i) = remove_idx {
+                        self.cfg.click_seq_positions.remove(i);
+                        self.screen_auto.set_click_seq_positions(self.cfg.click_seq_positions.iter().map(|q| (q.x, q.y)).collect());
+                        self.save_cfg_checked();
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new("Velocidade entre cliques:").size(11.0).color(p.text_secondary));
+                        for (ms, lbl) in [(50u32, "50 ms"), (100, "100 ms"), (250, "250 ms"), (500, "0,5 s"), (1_000, "1 s"), (5_000, "5 s"), (30_000, "30 s")] {
+                            let active = self.cfg.click_seq_interval_ms == ms;
+                            let btn = egui::Button::new(egui::RichText::new(lbl).size(13.0).color(if active { p.accent } else { p.text_primary }))
+                                .fill(if active { p.accent_soft } else { p.bg_elevated })
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(8));
+                            if ui.add(btn).clicked() {
+                                self.cfg.click_seq_interval_ms = ms;
+                                self.custom_seq_ms_buf = ms.to_string();
+                                self.sync_automation_cfg();
+                                self.save_cfg_checked();
+                            }
+                        }
+                        ui.label(egui::RichText::new("Outro (ms):").size(11.0).color(p.text_secondary));
+                        if ui.add(egui::TextEdit::singleline(&mut self.custom_seq_ms_buf).desired_width(65.0)).changed() {
+                            if let Ok(ms) = self.custom_seq_ms_buf.trim().parse::<u32>() {
+                                if ms >= 15 {
+                                    self.cfg.click_seq_interval_ms = ms.clamp(15, 3_600_000);
+                                    self.sync_automation_cfg();
+                                    self.save_cfg_checked();
+                                }
+                            }
+                        }
+                    });
                 }
 
                 hairline(ui, p);
@@ -5130,6 +5278,16 @@ fn vive_badge_spec(
         ("Ativado", p.accent, p.accent_soft)
     } else {
         ("Padrão", p.text_muted, p.bg_elevated)
+    }
+}
+
+fn alt_p_badge_spec(enabled: bool, hook_installed: bool, p: &Palette) -> (&'static str, Color32, Color32) {
+    if !enabled {
+        ("Desligado", p.text_muted, p.bg_elevated)
+    } else if !hook_installed {
+        ("Iniciando", p.amber, p.amber_soft)
+    } else {
+        ("Ativo", p.green, p.green_soft)
     }
 }
 

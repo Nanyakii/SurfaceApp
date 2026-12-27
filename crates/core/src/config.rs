@@ -126,6 +126,13 @@ fn default_click_pos_vk() -> u32 { 0x76 } // F7
 fn default_silent_vk() -> u32 { 0x78 } // F9
 fn default_macro_trigger_vk() -> u32 { 0x31 } // tecla 1
 fn default_api_port() -> u16 { 38472 }
+fn default_click_seq_vk() -> u32 { 0x7D } // F14
+fn default_click_seq_interval_ms() -> u32 { 250 }
+
+/// Um lugar da sequencia de cliques (v0.6.4), marcado com a tecla de marcar
+/// posicao, um depois do outro, e clicado nessa ordem em loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClickPoint { pub x: i32, pub y: i32 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum HomeWidgetKind {
@@ -297,6 +304,15 @@ pub struct Config {
     pub game_silent_vk: u32,
     #[serde(default = "default_macro_trigger_vk")]
     pub game_macro_trigger_vk: u32,
+    /// Tecla que liga/desliga a sequencia de cliques em varias posicoes.
+    #[serde(default = "default_click_seq_vk")]
+    pub game_click_seq_vk: u32,
+    /// Lugares da sequencia, na ordem em que foram marcados (max. 50).
+    #[serde(default)]
+    pub click_seq_positions: Vec<ClickPoint>,
+    /// Velocidade da sequencia: ms entre um clique e o proximo lugar.
+    #[serde(default = "default_click_seq_interval_ms")]
+    pub click_seq_interval_ms: u32,
     /// Ponte/API local (127.0.0.1 + token) para o Muse controlar a automacao
     /// direto, sem depender de F fisico nem de tecla injetada.
     #[serde(default = "default_true")]
@@ -386,6 +402,9 @@ impl Default for Config {
             game_click_pos_vk: default_click_pos_vk(),
             game_silent_vk: default_silent_vk(),
             game_macro_trigger_vk: default_macro_trigger_vk(),
+            game_click_seq_vk: default_click_seq_vk(),
+            click_seq_positions: Vec::new(),
+            click_seq_interval_ms: default_click_seq_interval_ms(),
             api_enabled: true,
             api_port: default_api_port(),
             alt_apps_principal: true,
@@ -481,6 +500,8 @@ impl Config {
 
     pub fn normalize(&mut self) {
         self.kbd_led_level = self.kbd_led_level.min(3);
+        self.click_seq_positions.truncate(50);
+        self.click_seq_interval_ms = self.click_seq_interval_ms.clamp(15, 3_600_000);
         if !self.home_widgets_customized && self.home_widgets.is_empty() {
             self.home_widgets = default_home_widgets();
         }

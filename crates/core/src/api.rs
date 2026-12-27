@@ -170,6 +170,9 @@ fn status_json(auto: &ScreenAutomationHandle, state: &ApiSharedState) -> Value {
             "enabled": s.game_auto_enabled,
             "click_cursor_active": s.click_cursor_active,
             "click_pos_active": s.click_pos_active,
+            "click_seq_active": s.click_seq_active,
+            "click_seq_positions": s.click_seq_positions.iter().map(|(x,y)| json!({"x":x,"y":y})).collect::<Vec<_>>(),
+            "click_seq_next": s.click_seq_next,
             "saved_pos": s.saved_pos.map(|(x, y)| json!({"x": x, "y": y})),
             "silent_when_screen_off": s.silent_when_screen_off,
             "macro_enabled": s.macro_134_enabled,
@@ -303,6 +306,10 @@ fn handle(mut stream: TcpStream, token: &str, auto: &Arc<ScreenAutomationHandle>
             if let Some(on) = get_bool(&body, "silent_when_screen_off") { auto.set_silent(on); }
             if let Some(on) = get_bool(&body, "click_cursor_active") { auto.set_click_cursor_active(on); }
             if let Some(on) = get_bool(&body, "click_pos_active") { auto.set_click_pos_active(on); }
+            if let Some(on) = get_bool(&body, "click_seq_active") { auto.set_click_seq_active(on); }
+            if let Some(arr) = body.get("click_seq_positions").and_then(|v| v.as_array()) {
+                auto.set_click_seq_positions(arr.iter().filter_map(get_xy).take(50).collect());
+            }
             if let Some(on) = get_bool(&body, "macro_active") { auto.set_macro_active(on); }
             reply(&mut stream, 200, &status_json(auto, state))
         }
@@ -313,6 +320,8 @@ fn handle(mut stream: TcpStream, token: &str, auto: &Arc<ScreenAutomationHandle>
                 "mark_position" => Ok(json!({"saved_pos": auto.mark_position_at(get_xy(&body)).map(|(x,y)| json!({"x":x,"y":y}))})),
                 "toggle_click_cursor" => { auto.set_click_cursor_active(!auto.snapshot().click_cursor_active); Ok(json!({})) }
                 "toggle_click_pos" => { auto.set_click_pos_active(!auto.snapshot().click_pos_active); Ok(json!({})) }
+                "toggle_click_seq" => { auto.set_click_seq_active(!auto.snapshot().click_seq_active); Ok(json!({})) }
+                "clear_click_seq" => { auto.set_click_seq_positions(Vec::new()); Ok(json!({})) }
                 "toggle_macro" => { auto.set_macro_active(!auto.snapshot().macro_134_active); Ok(json!({})) }
                 "stop_all" => { auto.stop_all_macros(); Ok(json!({})) }
                 "screen_off" => { auto.enter_screen_off(); Ok(json!({})) }

@@ -1904,7 +1904,7 @@ fn test_save_pos_key_configurable() {
     assert_eq!(DEFAULT_SAVE_POS_VK, 0x7C); // F13
     assert_eq!(sanitize_save_pos_vk(0x77), 0x77); // F8 continua opcao
     assert_eq!(sanitize_save_pos_vk(0x7C), 0x7C);
-    assert_eq!(sanitize_save_pos_vk(0x41), DEFAULT_SAVE_POS_VK); // 'A' invalido -> F13
+    assert_eq!(sanitize_save_pos_vk(0x41), 0x41); // qualquer tecla: 'A' vale
     assert_eq!(sanitize_save_pos_vk(0), DEFAULT_SAVE_POS_VK);
     assert_eq!(save_pos_key_label(0x7C), "F13");
     assert_eq!(save_pos_key_label(0x77), "F8");
@@ -1917,12 +1917,17 @@ fn test_all_automation_keys_configurable() {
     assert_eq!(hotkey_label(0x72), "F3");
     assert_eq!(hotkey_label(0x87), "F24");
     assert_eq!(sanitize_hotkey_vk(0x72, 0x75), 0x72);
-    assert_eq!(sanitize_hotkey_vk(0x41, 0x75), 0x75); // 'A' invalido -> padrao
+    assert_eq!(sanitize_hotkey_vk(0x41, 0x75), 0x41); // qualquer tecla
+    assert_eq!(sanitize_hotkey_vk(0x11, 0x75), 0x11); // Ctrl
+    assert_eq!(sanitize_hotkey_vk(0x2E, 0x75), 0x2E); // Delete
+    assert_eq!(hotkey_label(0x11), "Ctrl");
+    assert_eq!(hotkey_label(0x5A), "Z");
     assert!(HOTKEY_KEYS.len() >= 32);
     let d = AutomationSettings::default();
     assert_eq!((d.game_click_cursor_vk, d.game_click_pos_vk, d.game_silent_vk, d.game_macro_trigger_vk), (0x75, 0x76, 0x78, 0x31));
     assert_eq!(sanitize_macro_trigger_vk(0x7C), 0x7C); // F13
-    assert_eq!(sanitize_macro_trigger_vk(0x75), 0x31); // F6 nao e gatilho -> 1
+    assert_eq!(sanitize_macro_trigger_vk(0x75), 0x75); // qualquer tecla e gatilho
+    assert_eq!(sanitize_macro_trigger_vk(0x41), 0x41);
 }
 
 #[test]
@@ -1944,4 +1949,16 @@ fn test_fractional_candidates_sb3() {
     assert_eq!(ids, vec!["native","three_quarters","high","half","three_eighths"]);
     assert!(surfaceapp_core::vdisplay::is_virtual_display_id(r"ROOT\DISPLAY\0000", ""));
     assert!(!surfaceapp_core::vdisplay::is_virtual_display_id(r"PCI\VEN_8086&DEV_8A56", "Intel Iris Plus"));
+}
+
+#[test]
+fn test_click_sequence_config_defaults_and_cap() {
+    let mut cfg = surfaceapp_core::config::Config::default();
+    assert_eq!(cfg.game_click_seq_vk, 0x7D); // F14
+    assert!(cfg.click_seq_positions.is_empty());
+    assert_eq!(cfg.click_seq_interval_ms, 250);
+    for i in 0..60 { cfg.click_seq_positions.push(surfaceapp_core::config::ClickPoint { x: i, y: i * 2 }); }
+    cfg.normalize();
+    assert_eq!(cfg.click_seq_positions.len(), 50);
+    assert_eq!(cfg.click_seq_positions[1], surfaceapp_core::config::ClickPoint { x: 1, y: 2 });
 }

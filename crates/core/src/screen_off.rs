@@ -12,7 +12,7 @@
 use crate::to_wide;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicU8, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -94,6 +94,9 @@ pub struct AutomationSettings {
     pub game_click_pos_vk: u32,
     pub game_silent_vk: u32,
     pub game_macro_trigger_vk: u32,
+    pub game_click_seq_vk: u32,
+    pub click_seq_positions: Vec<(i32, i32)>,
+    pub click_seq_interval_ms: u32,
 }
 
 /// Opcoes da tecla de marcar posicao: (VK, rotulo). F13 e o padrao porque nao
@@ -123,23 +126,38 @@ pub const HOTKEY_KEYS: &[(u32, &str)] = &[
     (0x7C, "F13"), (0x7D, "F14"), (0x7E, "F15"), (0x7F, "F16"),
     (0x80, "F17"), (0x81, "F18"), (0x82, "F19"), (0x83, "F20"),
     (0x84, "F21"), (0x85, "F22"), (0x86, "F23"), (0x87, "F24"),
+    (0x41, "A"), (0x42, "B"), (0x43, "C"), (0x44, "D"), (0x45, "E"), (0x46, "F"),
+    (0x47, "G"), (0x48, "H"), (0x49, "I"), (0x4A, "J"), (0x4B, "K"), (0x4C, "L"),
+    (0x4D, "M"), (0x4E, "N"), (0x4F, "O"), (0x50, "P"), (0x51, "Q"), (0x52, "R"),
+    (0x53, "S"), (0x54, "T"), (0x55, "U"), (0x56, "V"), (0x57, "W"), (0x58, "X"),
+    (0x59, "Y"), (0x5A, "Z"),
+    (0x30, "0"), (0x31, "1"), (0x32, "2"), (0x33, "3"), (0x34, "4"),
+    (0x35, "5"), (0x36, "6"), (0x37, "7"), (0x38, "8"), (0x39, "9"),
+    (0x60, "Num 0"), (0x61, "Num 1"), (0x62, "Num 2"), (0x63, "Num 3"),
+    (0x64, "Num 4"), (0x65, "Num 5"), (0x66, "Num 6"), (0x67, "Num 7"),
+    (0x68, "Num 8"), (0x69, "Num 9"), (0x6A, "Num *"), (0x6B, "Num +"),
+    (0x6D, "Num -"), (0x6E, "Num ."), (0x6F, "Num /"),
+    (0x25, "Seta Esquerda"), (0x26, "Seta Cima"), (0x27, "Seta Direita"), (0x28, "Seta Baixo"),
+    (0x20, "Espaço"), (0x0D, "Enter"), (0x09, "Tab"), (0x08, "Backspace"),
+    (0x1B, "Esc"), (0x14, "Caps Lock"),
     (0x2D, "Insert"), (0x2E, "Delete"), (0x24, "Home"), (0x23, "End"),
     (0x21, "Page Up"), (0x22, "Page Down"), (0x13, "Pause"),
-    (0x91, "Scroll Lock"),
+    (0x91, "Scroll Lock"), (0x2C, "Print Screen"),
+    (0x11, "Ctrl"), (0xA2, "Ctrl Esquerdo"), (0xA3, "Ctrl Direito"),
+    (0x10, "Shift"), (0xA0, "Shift Esquerdo"), (0xA1, "Shift Direito"),
+    (0x12, "Alt"), (0xA4, "Alt Esquerdo"), (0xA5, "Alt Direito"),
+    (0x5B, "Win Esquerdo"), (0x5C, "Win Direito"), (0x5D, "Menu"),
+    (0xBA, ";"), (0xBB, "="), (0xBC, ","), (0xBD, "-"), (0xBE, "."),
+    (0xBF, "/"), (0xC0, "`"), (0xDB, "["), (0xDC, "\\"), (0xDD, "]"), (0xDE, "'"),
 ];
 
-/// Gatilho do macro: tecla 1 (fisica) ou uma tecla fora da sequencia
-/// (F13+ etc.), que tambem aceita envio do Muse sem se auto-disparar.
-pub const MACRO_TRIGGER_KEYS: &[(u32, &str)] = &[
-    (0x31, "1"), (0x7C, "F13"), (0x7D, "F14"), (0x7E, "F15"),
-    (0x7F, "F16"), (0x80, "F17"), (0x81, "F18"), (0x82, "F19"),
-    (0x83, "F20"), (0x84, "F21"), (0x85, "F22"), (0x86, "F23"),
-    (0x87, "F24"), (0x2D, "Insert"), (0x13, "Pause"),
-];
+/// Gatilho do macro: qualquer tecla tambem. O hook so aceita gatilho
+/// INJETADO fora da sequencia do macro, pra ele nao se auto-disparar.
+pub const MACRO_TRIGGER_KEYS: &[(u32, &str)] = HOTKEY_KEYS;
 
 pub fn hotkey_label(vk: u32) -> &'static str {
     HOTKEY_KEYS.iter().chain(MACRO_TRIGGER_KEYS.iter())
-        .find(|(k, _)| *k == vk).map(|(_, l)| *l).unwrap_or("F13")
+        .find(|(k, _)| *k == vk).map(|(_, l)| *l).unwrap_or("Tecla")
 }
 
 pub fn sanitize_hotkey_vk(vk: u32, default_vk: u32) -> u32 {
@@ -176,6 +194,9 @@ impl Default for AutomationSettings {
             game_click_pos_vk: 0x76,
             game_silent_vk: 0x78,
             game_macro_trigger_vk: 0x31,
+            game_click_seq_vk: 0x7D,
+            click_seq_positions: Vec::new(),
+            click_seq_interval_ms: 250,
         }
     }
 }
@@ -199,6 +220,9 @@ pub struct AutomationSnapshot {
     pub game_auto_enabled: bool,
     pub click_cursor_active: bool,
     pub click_pos_active: bool,
+    pub click_seq_active: bool,
+    pub click_seq_positions: Vec<(i32, i32)>,
+    pub click_seq_next: usize,
     pub saved_pos: Option<(i32, i32)>,
     pub silent_when_screen_off: bool,
     pub macro_134_enabled: bool,
@@ -229,6 +253,9 @@ struct SharedState {
     game_click_pos_vk: AtomicU32,
     game_silent_vk: AtomicU32,
     game_macro_trigger_vk: AtomicU32,
+    game_click_seq_vk: AtomicU32,
+    click_seq_interval_ms: AtomicU32,
+    click_seq_positions: Mutex<Vec<(i32, i32)>>,
 
     // Runtime action requests & states
     req_toggle_screen: AtomicBool,
@@ -238,9 +265,12 @@ struct SharedState {
     req_toggle_pos_click: AtomicBool,
     req_save_pos: AtomicBool,
     req_toggle_silent: AtomicBool,
+    req_toggle_seq: AtomicBool,
 
     click_cursor_active: AtomicBool,
     click_pos_active: AtomicBool,
+    click_seq_active: AtomicBool,
+    click_seq_next: std::sync::atomic::AtomicUsize,
     pos_saved: AtomicBool,
     pos_x: AtomicI32,
     pos_y: AtomicI32,
@@ -281,6 +311,7 @@ static F6_HELD: AtomicBool = AtomicBool::new(false);
 static F7_HELD: AtomicBool = AtomicBool::new(false);
 static SAVE_POS_HELD: AtomicBool = AtomicBool::new(false);
 static F9_HELD: AtomicBool = AtomicBool::new(false);
+static SEQ_HELD: AtomicBool = AtomicBool::new(false);
 
 fn reset_hook_key_states() {
     P_HELD.store(false, Ordering::Relaxed);
@@ -291,6 +322,7 @@ fn reset_hook_key_states() {
     F7_HELD.store(false, Ordering::Relaxed);
     SAVE_POS_HELD.store(false, Ordering::Relaxed);
     F9_HELD.store(false, Ordering::Relaxed);
+    SEQ_HELD.store(false, Ordering::Relaxed);
 }
 
 fn is_modifier_or_altp_vk(vk: u32) -> bool {
@@ -397,7 +429,8 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                     // Gatilho do macro fora da tecla 1 (F13+): aceita injetado,
                     // a sequencia aperta digitos, entao nao se auto-dispara.
                     let trig = st.game_macro_trigger_vk.load(Ordering::Relaxed);
-                    if injected && trig != 0x31 && kb.vkCode == trig
+                    let trig_in_seq = macro_134_sequence(st.macro_134_last_key.load(Ordering::Relaxed)).iter().any(|v| *v as u32 == trig);
+                    if injected && !trig_in_seq && kb.vkCode == trig
                         && st.macro_134_enabled.load(Ordering::Relaxed)
                         && !st.screen_off.load(Ordering::Relaxed)
                     {
@@ -443,6 +476,14 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                             F9_HELD.store(false, Ordering::Relaxed);
                         }
                     }
+                    if kb.vkCode == st.game_click_seq_vk.load(Ordering::Relaxed) {
+                        if is_down && !SEQ_HELD.swap(true, Ordering::Relaxed) {
+                            st.req_toggle_seq.store(true, Ordering::Release);
+                            st.wake_worker();
+                        } else if is_up {
+                            SEQ_HELD.store(false, Ordering::Relaxed);
+                        }
+                    }
                 }
         }
     }
@@ -486,6 +527,9 @@ impl ScreenAutomationHandle {
             game_click_pos_vk: AtomicU32::new(sanitize_hotkey_vk(initial.game_click_pos_vk, 0x76)),
             game_silent_vk: AtomicU32::new(sanitize_hotkey_vk(initial.game_silent_vk, 0x78)),
             game_macro_trigger_vk: AtomicU32::new(sanitize_macro_trigger_vk(initial.game_macro_trigger_vk)),
+            game_click_seq_vk: AtomicU32::new(sanitize_hotkey_vk(initial.game_click_seq_vk, 0x7D)),
+            click_seq_interval_ms: AtomicU32::new(initial.click_seq_interval_ms.clamp(15, 3_600_000)),
+            click_seq_positions: Mutex::new(initial.click_seq_positions.iter().take(50).copied().collect()),
             req_toggle_screen: AtomicBool::new(false),
             req_enter_screen_off: AtomicBool::new(false),
             req_wake_screen: AtomicBool::new(false),
@@ -493,8 +537,11 @@ impl ScreenAutomationHandle {
             req_toggle_pos_click: AtomicBool::new(false),
             req_save_pos: AtomicBool::new(false),
             req_toggle_silent: AtomicBool::new(false),
+            req_toggle_seq: AtomicBool::new(false),
             click_cursor_active: AtomicBool::new(false),
             click_pos_active: AtomicBool::new(false),
+            click_seq_active: AtomicBool::new(false),
+            click_seq_next: std::sync::atomic::AtomicUsize::new(0),
             pos_saved: AtomicBool::new(false),
             pos_x: AtomicI32::new(0),
             pos_y: AtomicI32::new(0),
@@ -538,6 +585,7 @@ impl ScreenAutomationHandle {
         if !s.game_auto_enabled {
             self.shared.click_cursor_active.store(false, Ordering::Relaxed);
             self.shared.click_pos_active.store(false, Ordering::Relaxed);
+            self.shared.click_seq_active.store(false, Ordering::Relaxed);
             self.shared.macro_134_active.store(false, Ordering::Relaxed);
         }
         self.shared
@@ -566,6 +614,11 @@ impl ScreenAutomationHandle {
         self.shared.game_click_pos_vk.store(sanitize_hotkey_vk(s.game_click_pos_vk, 0x76), Ordering::Relaxed);
         self.shared.game_silent_vk.store(sanitize_hotkey_vk(s.game_silent_vk, 0x78), Ordering::Relaxed);
         self.shared.game_macro_trigger_vk.store(sanitize_macro_trigger_vk(s.game_macro_trigger_vk), Ordering::Relaxed);
+        self.shared.game_click_seq_vk.store(sanitize_hotkey_vk(s.game_click_seq_vk, 0x7D), Ordering::Relaxed);
+        self.shared.click_seq_interval_ms.store(s.click_seq_interval_ms.clamp(15, 3_600_000), Ordering::Relaxed);
+        if let Ok(mut v) = self.shared.click_seq_positions.lock() {
+            *v = s.click_seq_positions.iter().take(50).copied().collect();
+        }
         let last_key = s.macro_134_last_key.clamp(3, 10);
         if self.shared.macro_134_last_key.swap(last_key, Ordering::Relaxed) != last_key {
             // Sequencia mudou: recomeca do 3 na proxima execucao
@@ -591,6 +644,7 @@ impl ScreenAutomationHandle {
     pub fn stop_all_macros(&self) {
         self.shared.click_cursor_active.store(false, Ordering::Relaxed);
         self.shared.click_pos_active.store(false, Ordering::Relaxed);
+        self.shared.click_seq_active.store(false, Ordering::Relaxed);
         self.shared.macro_134_active.store(false, Ordering::Relaxed);
     }
 
@@ -606,9 +660,25 @@ impl ScreenAutomationHandle {
     }
 
     // --- Controle direto (API local v0.6.0): sem tecla fisica nem sintetica ---
+    pub fn set_click_seq_active(&self, on: bool) {
+        self.shared.click_seq_active.store(on, Ordering::Relaxed);
+        if on {
+            self.shared.click_cursor_active.store(false, Ordering::Relaxed);
+            self.shared.click_pos_active.store(false, Ordering::Relaxed);
+            self.shared.click_seq_next.store(0, Ordering::Relaxed);
+        }
+        self.shared.wake_worker();
+    }
+    pub fn set_click_seq_positions(&self, positions: Vec<(i32, i32)>) {
+        if let Ok(mut v) = self.shared.click_seq_positions.lock() {
+            *v = positions.into_iter().take(50).collect();
+        }
+        self.shared.click_seq_next.store(0, Ordering::Relaxed);
+        self.shared.wake_worker();
+    }
     pub fn set_click_cursor_active(&self, on: bool) {
         self.shared.click_cursor_active.store(on, Ordering::Relaxed);
-        if on { self.shared.click_pos_active.store(false, Ordering::Relaxed); }
+        if on { self.shared.click_pos_active.store(false, Ordering::Relaxed); self.shared.click_seq_active.store(false, Ordering::Relaxed); }
         self.shared.wake_worker();
     }
     pub fn set_click_pos_active(&self, on: bool) {
@@ -616,7 +686,7 @@ impl ScreenAutomationHandle {
             self.mark_position_at(None);
         }
         self.shared.click_pos_active.store(on, Ordering::Relaxed);
-        if on { self.shared.click_cursor_active.store(false, Ordering::Relaxed); }
+        if on { self.shared.click_cursor_active.store(false, Ordering::Relaxed); self.shared.click_seq_active.store(false, Ordering::Relaxed); }
         self.shared.wake_worker();
     }
     pub fn set_macro_active(&self, on: bool) {
@@ -641,6 +711,9 @@ impl ScreenAutomationHandle {
         self.shared.pos_x.store(x, Ordering::Relaxed);
         self.shared.pos_y.store(y, Ordering::Relaxed);
         self.shared.pos_saved.store(true, Ordering::Relaxed);
+        if let Ok(mut v) = self.shared.click_seq_positions.lock() {
+            if v.len() < 50 { v.push((x, y)); }
+        }
         Some((x, y))
     }
     pub fn cursor_pos(&self) -> Option<(i32, i32)> {
@@ -681,6 +754,9 @@ impl ScreenAutomationHandle {
             game_auto_enabled: self.shared.game_auto_enabled.load(Ordering::Relaxed),
             click_cursor_active: self.shared.click_cursor_active.load(Ordering::Relaxed),
             click_pos_active: self.shared.click_pos_active.load(Ordering::Relaxed),
+            click_seq_active: self.shared.click_seq_active.load(Ordering::Relaxed),
+            click_seq_positions: self.shared.click_seq_positions.lock().map(|v| v.clone()).unwrap_or_default(),
+            click_seq_next: self.shared.click_seq_next.load(Ordering::Relaxed),
             saved_pos: pos,
             silent_when_screen_off: self.shared.silent_when_screen_off.load(Ordering::Relaxed),
             macro_134_enabled: self.shared.macro_134_enabled.load(Ordering::Relaxed),
@@ -859,12 +935,14 @@ fn worker_loop(st: Arc<SharedState>) {
     let mut saved_brightness: Option<DisplayBrightness> = None;
     let mut t_cursor = Instant::now();
     let mut t_pos = Instant::now();
+    let mut t_seq = Instant::now();
     let mut t_macro = Instant::now();
     let mut idx_134: usize = 0;
 
     while !st.stop_flag.load(Ordering::Acquire) {
         let active_timers = st.click_cursor_active.load(Ordering::Relaxed)
             || st.click_pos_active.load(Ordering::Relaxed)
+            || st.click_seq_active.load(Ordering::Relaxed)
             || st.macro_134_active.load(Ordering::Relaxed);
         let wait_ms = if active_timers { 5 } else { 40 };
 
@@ -933,6 +1011,7 @@ fn worker_loop(st: Arc<SharedState>) {
             st.click_cursor_active.store(next, Ordering::Relaxed);
             if next {
                 st.click_pos_active.store(false, Ordering::Relaxed);
+                st.click_seq_active.store(false, Ordering::Relaxed);
             }
             t_cursor = Instant::now();
         }
@@ -942,7 +1021,21 @@ fn worker_loop(st: Arc<SharedState>) {
                 st.pos_x.store(pt.x, Ordering::Relaxed);
                 st.pos_y.store(pt.y, Ordering::Relaxed);
                 st.pos_saved.store(true, Ordering::Relaxed);
+                // Cada marcacao entra no fim da sequencia, na ordem.
+                if let Ok(mut v) = st.click_seq_positions.lock() {
+                    if v.len() < 50 { v.push((pt.x, pt.y)); }
+                }
             }
+        }
+        if st.req_toggle_seq.swap(false, Ordering::AcqRel) {
+            let next = !st.click_seq_active.load(Ordering::Relaxed);
+            st.click_seq_active.store(next, Ordering::Relaxed);
+            if next {
+                st.click_cursor_active.store(false, Ordering::Relaxed);
+                st.click_pos_active.store(false, Ordering::Relaxed);
+                st.click_seq_next.store(0, Ordering::Relaxed);
+            }
+            t_seq = Instant::now();
         }
         if st.req_toggle_pos_click.swap(false, Ordering::AcqRel) {
             if !st.pos_saved.load(Ordering::Relaxed) {
@@ -957,6 +1050,7 @@ fn worker_loop(st: Arc<SharedState>) {
             st.click_pos_active.store(next, Ordering::Relaxed);
             if next {
                 st.click_cursor_active.store(false, Ordering::Relaxed);
+                st.click_seq_active.store(false, Ordering::Relaxed);
             }
             t_pos = Instant::now();
         }
@@ -1011,6 +1105,29 @@ fn worker_loop(st: Arc<SharedState>) {
                 }
                 st.total_clicks.fetch_add(1, Ordering::Relaxed);
                 t_pos = Instant::now();
+            }
+        }
+
+        if st.click_seq_active.load(Ordering::Relaxed) {
+            let interval_ms = st.click_seq_interval_ms.load(Ordering::Relaxed) as u64;
+            if t_seq.elapsed() >= Duration::from_millis(interval_ms) {
+                let positions = st.click_seq_positions.lock().map(|v| v.clone()).unwrap_or_default();
+                if !positions.is_empty() {
+                    let idx = st.click_seq_next.load(Ordering::Relaxed) % positions.len();
+                    let (tx, ty) = positions[idx];
+                    if screen_off && silent_mode {
+                        silent_window_click(tx, ty, right_btn);
+                    } else {
+                        hardware_click(true, tx, ty, right_btn);
+                        if screen_off && phys_panel && interval_ms >= 800 && !overlay_hwnd.is_null() {
+                            thread::sleep(Duration::from_millis(45));
+                            send_display_off(overlay_hwnd);
+                        }
+                    }
+                    st.total_clicks.fetch_add(1, Ordering::Relaxed);
+                    st.click_seq_next.store((idx + 1) % positions.len(), Ordering::Relaxed);
+                }
+                t_seq = Instant::now();
             }
         }
 
