@@ -1067,7 +1067,7 @@ impl eframe::App for SurfaceGuiApp {
                     });
 
                 // --- PRINCIPAL ---
-                nav_section_label(ui, "PRINCIPAL", &p);
+                nav_section_label(ui, "Principal", &p);
                 if nav_sidebar_row(ui, IconKind::Home, "Início", self.page == Page::Home, None, &p)
                     .clicked()
                 {
@@ -1111,7 +1111,7 @@ impl eframe::App for SurfaceGuiApp {
                 }
 
                 // --- DISPOSITIVO ---
-                nav_section_label(ui, "DISPOSITIVO", &p);
+                nav_section_label(ui, "Dispositivo", &p);
                 // Only show badge on Guardião nav row when GTX is disabled (bottom pill already shows active status)
                 let guard_badge = if self.gtx_info.state == GtxState::Disabled {
                     Some(("Inativa", p.amber))
@@ -1152,7 +1152,7 @@ impl eframe::App for SurfaceGuiApp {
                 }
 
                 // --- SISTEMA ---
-                nav_section_label(ui, "SISTEMA", &p);
+                nav_section_label(ui, "Sistema", &p);
                 let vive_badge = if self.cfg.reiniciar_pendente {
                     Some(("Reinício", p.accent))
                 } else {
@@ -3460,22 +3460,22 @@ impl SurfaceGuiApp {
         glass_card(ui, p, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Desligar Pixels (Tela Apagada)")
+                    egui::RichText::new("Tela apagada")
                         .size(14.0)
                         .strong(),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.auto_snap.screen_off {
-                        pill_badge(ui, "Tela apagada", p.purple, p.purple_soft);
+                        ui.label(egui::RichText::new("Apagada").size(12.0).color(p.text_secondary));
                     } else {
-                        pill_badge(ui, "Tela normal", p.green, p.green_soft);
+                        ui.label(egui::RichText::new("Normal").size(12.0).color(p.text_secondary));
                     }
                 });
             });
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(
-                        "Apaga a tela sem bloquear, suspender ou pausar seus jogos e downloads. Salva seu brilho atual e restaura tudo ao pressionar Alt+P, Esc ou qualquer tecla (Esc 2x com automação).",
+                        "Alt+P apaga e acende. Esc Esc acende com automação ligada.",
                     )
                     .size(11.6)
                     .color(p.text_secondary),
@@ -3486,17 +3486,17 @@ impl SurfaceGuiApp {
             ui.horizontal_wrapped(|ui| {
                 let lbl = if self.auto_snap.screen_off {
                     if self.cfg.game_automation_enabled {
-                        "Acender Tela Agora (Esc 2x)"
+                        "Acender tela"
                     } else {
-                        "Acender Tela Agora (Alt + P)"
+                        "Acender tela"
                     }
                 } else {
-                    "Desligar Pixels Agora (Alt + P)"
+                    "Apagar tela"
                 };
                 if primary_button(ui, lbl, p).clicked() {
                     self.screen_auto.toggle_screen_off();
                 }
-                if secondary_button(ui, "Pausar Cliques e Macros", p).clicked() {
+                if secondary_button(ui, "Pausar cliques e macros", p).clicked() {
                     self.screen_auto.stop_all_macros();
                     self.push_toast("Todos os cliques automáticos e macros foram pausados.", false);
                 }
@@ -3511,19 +3511,9 @@ impl SurfaceGuiApp {
             if mac_setting_row_id(
                 ui,
                 "auto_game_enabled",
-                &format!(
-                    "Automação para jogos (Atalhos F6 / F7 / {} / F9)",
-                    save_pos_key_label(self.cfg.game_save_pos_vk)
-                ),
-                &format!(
-                    "Liga o clique automático no cursor (F6), em um ponto salvo ({} para marcar, F7 para ligar) e o modo de clique com tela apagada (F9).",
-                    save_pos_key_label(self.cfg.game_save_pos_vk)
-                ),
-                Some((
-                    if auto_on { "Habilitado" } else { "Desligado" },
-                    if auto_on { p.green } else { p.text_muted },
-                    if auto_on { p.green_soft } else { p.bg_elevated },
-                )),
+                "Automação para jogos",
+                &format!("F6 clica no cursor. {} marca o ponto, F7 clica nele. F9 alterna o clique com a tela apagada.", save_pos_key_label(self.cfg.game_save_pos_vk)),
+                None,
                 &mut auto_on,
                 true,
                 p,
@@ -3535,97 +3525,54 @@ impl SurfaceGuiApp {
 
             if self.cfg.game_automation_enabled {
                 ui.add_space(8.0);
-                // Live status badges
-                ui.horizontal_wrapped(|ui| {
-                    pill_badge(
-                        ui,
-                        if self.auto_snap.click_cursor_active {
-                            "F6 Cursor: ATIVO"
-                        } else {
-                            "F6 Cursor: Pausado"
-                        },
-                        if self.auto_snap.click_cursor_active { p.green } else { p.text_secondary },
-                        if self.auto_snap.click_cursor_active { p.green_soft } else { p.bg_elevated },
-                    );
-                    pill_badge(
-                        ui,
-                        if self.auto_snap.click_pos_active {
-                            "F7 Posição: ATIVO"
-                        } else {
-                            "F7 Posição: Pausado"
-                        },
-                        if self.auto_snap.click_pos_active { p.green } else { p.text_secondary },
-                        if self.auto_snap.click_pos_active { p.green_soft } else { p.bg_elevated },
-                    );
+                // Status em uma linha, cor só no que está ligado
+                {
                     let save_key = save_pos_key_label(self.cfg.game_save_pos_vk);
-                    let pos_lbl = match self.auto_snap.saved_pos {
-                        Some((x, y)) => format!("{save_key} Salvo: X={x}, Y={y}"),
-                        None => format!("{save_key} Posição: Não definida"),
+                    let pos = match self.auto_snap.saved_pos {
+                        Some((x, y)) => format!("{save_key} em {x}, {y}"),
+                        None => format!("{save_key} sem ponto salvo"),
                     };
-                    pill_badge(ui, &pos_lbl, p.cyan, p.cyan_soft);
-                    pill_badge(
-                        ui,
-                        if self.auto_snap.silent_when_screen_off {
-                            "F9 Tela Apagada: SILENCIOSO"
-                        } else {
-                            "F9 Tela Apagada: FÍSICO"
-                        },
-                        p.purple,
-                        p.purple_soft,
-                    );
-                    if self.auto_snap.total_clicks > 0 {
-                        pill_badge(
-                            ui,
-                            &format!("Cliques: {}", self.auto_snap.total_clicks),
-                            p.accent,
-                            p.accent_soft,
-                        );
-                    }
-                });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(if self.auto_snap.click_cursor_active { "F6 ligado" } else { "F6 pausado" }).size(12.0).color(if self.auto_snap.click_cursor_active { p.green } else { p.text_secondary }));
+                        ui.label(egui::RichText::new("·").size(12.0).color(p.text_muted));
+                        ui.label(egui::RichText::new(if self.auto_snap.click_pos_active { "F7 ligado" } else { "F7 pausado" }).size(12.0).color(if self.auto_snap.click_pos_active { p.green } else { p.text_secondary }));
+                        ui.label(egui::RichText::new("·").size(12.0).color(p.text_muted));
+                        ui.label(egui::RichText::new(pos).size(12.0).color(p.text_secondary));
+                        if self.auto_snap.total_clicks > 0 {
+                            ui.label(egui::RichText::new("·").size(12.0).color(p.text_muted));
+                            ui.label(egui::RichText::new(format!("{} cliques", self.auto_snap.total_clicks)).size(12.0).color(p.text_secondary));
+                        }
+                    });
+                }
 
                 hairline(ui, p);
 
-                // Tecla de marcar posicao trocavel (padrao F13: nao abre print
-                // como o F8 e o Muse consegue enviar via SendInput)
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        egui::RichText::new("Tecla de marcar posição:")
-                            .size(12.2)
-                            .color(p.text_secondary),
-                    );
-                    for (vk, lbl) in SAVE_POS_KEYS {
-                        let active = self.cfg.game_save_pos_vk == *vk;
-                        let btn = egui::Button::new(
-                            egui::RichText::new(*lbl).size(11.8).color(if active {
-                                p.accent_text
-                            } else {
-                                p.text_primary
-                            }),
-                        )
-                        .fill(if active { p.accent } else { p.bg_elevated })
-                        .corner_radius(CornerRadius::same(7));
-                        if ui.add(btn).clicked() {
-                            self.cfg.game_save_pos_vk = *vk;
+                // Tecla de marcar como menu, valor atual na linha (Apple HIG)
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Tecla de marcar posição").size(14.0));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let mut changed = false;
+                        egui::ComboBox::from_id_salt("save_pos_key_menu")
+                            .selected_text(egui::RichText::new(save_pos_key_label(self.cfg.game_save_pos_vk)).size(14.0).color(p.accent))
+                            .show_ui(ui, |ui| {
+                                for (vk, lbl) in SAVE_POS_KEYS {
+                                    if ui.selectable_value(&mut self.cfg.game_save_pos_vk, *vk, *lbl).changed() {
+                                        changed = true;
+                                    }
+                                }
+                            });
+                        if changed {
                             self.sync_automation_cfg();
                             self.save_cfg_checked();
                         }
-                    }
+                    });
                 });
-                ui.label(
-                    egui::RichText::new(
-                        "F13 é o padrão: não existe no teclado físico, não abre o app de print e o Muse consegue ativar remotamente.",
-                    )
-                    .size(11.5)
-                    .color(p.text_muted),
-                );
-
                 ui.add_space(6.0);
 
                 // F7 Saved Position Interval Presets
                 ui.label(
-                    egui::RichText::new("Intervalo do clique na posição salva (F7)")
-                        .size(12.5)
-                        .strong(),
+                    egui::RichText::new("Intervalo do F7")
+                        .size(14.0),
                 );
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
@@ -3640,14 +3587,15 @@ impl SurfaceGuiApp {
                     ] {
                         let active = self.cfg.click_pos_interval_ms == ms;
                         let btn = egui::Button::new(
-                            egui::RichText::new(lbl).size(11.8).color(if active {
-                                p.accent_text
+                            egui::RichText::new(lbl).size(13.0).color(if active {
+                                p.accent
                             } else {
                                 p.text_primary
                             }),
                         )
-                        .fill(if active { p.accent } else { p.bg_elevated })
-                        .corner_radius(CornerRadius::same(7));
+                        .fill(if active { p.accent_soft } else { p.bg_elevated })
+                        .stroke(Stroke::NONE)
+                        .corner_radius(CornerRadius::same(8));
                         if ui.add(btn).clicked() {
                             self.cfg.click_pos_interval_ms = ms;
                             self.custom_pos_sec_buf = format!("{:.2}", ms as f64 / 1000.0);
@@ -3733,8 +3681,8 @@ impl SurfaceGuiApp {
                 if mac_setting_row_id(
                     ui,
                     "auto_silent_screen_off",
-                    "Modo Silencioso quando a Tela estiver Apagada (F9)",
-                    "Ligado = envia clique direto à janela sem acordar a tela (apps). Desligado = clique físico de hardware (funciona em qualquer jogo).",
+                    "Clique silencioso com a tela apagada (F9)",
+                    "Ligado clica direto na janela. Desligado usa clique físico, que funciona em qualquer jogo.",
                     None,
                     &mut self.cfg.click_silent_when_screen_off,
                     true,
@@ -3758,8 +3706,8 @@ impl SurfaceGuiApp {
                 if mac_setting_row_id(
                     ui,
                     "auto_macro_134",
-                    &format!("Habilitar Macro {macro_seq_label} na Tecla 1 (Opcional)"),
-                    &format!("Pressionar '1' alterna a sequência {} a cada 0.1s (bloqueado automaticamente com Tela Apagada).", macro_seq_label.replace(" → ", "→")),
+                    &format!("Macro {macro_seq_label} na tecla 1"),
+                    "Apertar 1 repete a sequência a cada 0,1 s. Pausa com a tela apagada.",
                     if self.auto_snap.macro_134_active {
                         Some(("Rodando", p.green, p.green_soft))
                     } else {
@@ -3776,7 +3724,7 @@ impl SurfaceGuiApp {
                 // Adicionar/remover teclas da sequencia (3→1 ate 3→4→5→6→7→8→9→0→1)
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        egui::RichText::new(format!("Sequência do macro: {macro_seq_label}"))
+                        egui::RichText::new(format!("Sequência: {macro_seq_label}"))
                             .size(12.2)
                             .color(p.text_secondary),
                     );

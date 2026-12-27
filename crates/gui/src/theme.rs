@@ -48,66 +48,66 @@ impl Palette {
             }
         };
         if dark {
-            // Unified Windows 11 Fluent 2 Dark aesthetic (#1C1C1C / #202020 / #272727 / #2D2D2D / #383838)
+            // Apple HIG dark: grouped background, secondary grouped, systemBlue/Green/Red
             Self {
                 dark: true,
-                bg_canvas: surf(28, 28, 28, 186),
-                bg_sidebar: surf(24, 24, 24, 192),
-                bg_toolbar: surf(32, 32, 32, 196),
-                bg_card: surf(39, 39, 39, 208),
-                bg_card_hover: surf(45, 45, 45, 222),
-                bg_elevated: surf(56, 56, 56, 228),
-                panel_divider: Color32::from_rgb(56, 56, 56),
-                border: Color32::from_rgba_unmultiplied(255, 255, 255, 24),
-                border_strong: Color32::from_rgba_unmultiplied(255, 255, 255, 44),
-                highlight_top: Color32::from_rgba_unmultiplied(255, 255, 255, 16),
-                text_primary: Color32::from_rgb(245, 247, 252),
-                text_secondary: Color32::from_rgb(178, 184, 196),
-                text_muted: Color32::from_rgb(132, 138, 150),
-                accent: Color32::from_rgb(76, 194, 255), // Authentic Win11 Fluent Sky Blue
-                accent_text: Color32::from_rgb(14, 24, 36),
-                accent_soft: Color32::from_rgba_unmultiplied(76, 194, 255, 34),
-                cyan: Color32::from_rgb(45, 212, 191), // Distinct Fluent Teal (#2DD4BF)
-                cyan_soft: Color32::from_rgba_unmultiplied(45, 212, 191, 30),
-                purple: Color32::from_rgb(184, 134, 255),
-                purple_soft: Color32::from_rgba_unmultiplied(184, 134, 255, 30),
-                green: Color32::from_rgb(84, 214, 128),
-                green_soft: Color32::from_rgba_unmultiplied(84, 214, 128, 28),
-                amber: Color32::from_rgb(248, 184, 64),
-                amber_soft: Color32::from_rgba_unmultiplied(248, 184, 64, 30),
-                red: Color32::from_rgb(255, 102, 96),
-                red_soft: Color32::from_rgba_unmultiplied(255, 102, 96, 30),
+                bg_canvas: surf(0, 0, 0, 235),
+                bg_sidebar: surf(28, 28, 30, 235),
+                bg_toolbar: surf(28, 28, 30, 235),
+                bg_card: surf(28, 28, 30, 255),
+                bg_card_hover: surf(44, 44, 46, 255),
+                bg_elevated: surf(44, 44, 46, 255),
+                panel_divider: Color32::from_rgb(56, 56, 58),
+                border: Color32::from_rgba_unmultiplied(84, 84, 88, 160),
+                border_strong: Color32::from_rgba_unmultiplied(84, 84, 88, 200),
+                highlight_top: Color32::TRANSPARENT,
+                text_primary: Color32::WHITE,
+                text_secondary: Color32::from_rgba_unmultiplied(235, 235, 245, 153),
+                text_muted: Color32::from_rgba_unmultiplied(235, 235, 245, 102),
+                accent: Color32::from_rgb(10, 132, 255),
+                accent_text: Color32::WHITE,
+                accent_soft: Color32::from_rgba_unmultiplied(10, 132, 255, 38),
+                cyan: Color32::from_rgb(10, 132, 255),
+                cyan_soft: Color32::from_rgba_unmultiplied(10, 132, 255, 38),
+                purple: Color32::from_rgba_unmultiplied(235, 235, 245, 153),
+                purple_soft: Color32::from_rgba_unmultiplied(120, 120, 128, 44),
+                green: Color32::from_rgb(48, 209, 88),
+                green_soft: Color32::from_rgba_unmultiplied(48, 209, 88, 38),
+                amber: Color32::from_rgb(255, 159, 10),
+                amber_soft: Color32::from_rgba_unmultiplied(255, 159, 10, 38),
+                red: Color32::from_rgb(255, 69, 58),
+                red_soft: Color32::from_rgba_unmultiplied(255, 69, 58, 38),
             }
         } else {
-            // Airy Windows 11 Mica/Wintoys Translucent Light aesthetic
+            // Apple HIG light: systemGroupedBackground #F2F2F7, secondary white
             Self {
                 dark: false,
-                bg_canvas: surf(240, 243, 248, 188),
-                bg_sidebar: surf(233, 237, 244, 196),
-                bg_toolbar: surf(240, 243, 248, 202),
-                bg_card: surf(255, 255, 255, 212),
-                bg_card_hover: surf(246, 248, 252, 226),
-                bg_elevated: surf(236, 240, 247, 224),
-                panel_divider: Color32::from_rgb(214, 220, 230),
-                border: Color32::from_rgba_unmultiplied(15, 23, 42, 22),
-                border_strong: Color32::from_rgba_unmultiplied(15, 23, 42, 42),
-                highlight_top: Color32::from_rgba_unmultiplied(255, 255, 255, 200),
-                text_primary: Color32::from_rgb(22, 26, 36),
-                text_secondary: Color32::from_rgb(84, 94, 112),
-                text_muted: Color32::from_rgb(132, 142, 160),
-                accent: Color32::from_rgb(0, 103, 192), // Authentic Win11 Light Fluent Blue
+                bg_canvas: surf(242, 242, 247, 245),
+                bg_sidebar: surf(242, 242, 247, 245),
+                bg_toolbar: surf(242, 242, 247, 245),
+                bg_card: surf(255, 255, 255, 255),
+                bg_card_hover: surf(242, 242, 247, 255),
+                bg_elevated: Color32::from_rgba_unmultiplied(120, 120, 128, 31),
+                panel_divider: Color32::from_rgb(209, 209, 214),
+                border: Color32::from_rgba_unmultiplied(60, 60, 67, 74),
+                border_strong: Color32::from_rgba_unmultiplied(60, 60, 67, 110),
+                highlight_top: Color32::TRANSPARENT,
+                text_primary: Color32::BLACK,
+                text_secondary: Color32::from_rgba_unmultiplied(60, 60, 67, 153),
+                text_muted: Color32::from_rgba_unmultiplied(60, 60, 67, 102),
+                accent: Color32::from_rgb(0, 122, 255),
                 accent_text: Color32::WHITE,
-                accent_soft: Color32::from_rgba_unmultiplied(0, 103, 192, 24),
-                cyan: Color32::from_rgb(13, 148, 136), // Distinct Fluent Teal (#0D9488)
-                cyan_soft: Color32::from_rgba_unmultiplied(13, 148, 136, 24),
-                purple: Color32::from_rgb(124, 77, 214),
-                purple_soft: Color32::from_rgba_unmultiplied(124, 77, 214, 24),
-                green: Color32::from_rgb(22, 146, 68),
-                green_soft: Color32::from_rgba_unmultiplied(22, 146, 68, 24),
-                amber: Color32::from_rgb(186, 112, 0),
-                amber_soft: Color32::from_rgba_unmultiplied(212, 132, 0, 24),
-                red: Color32::from_rgb(198, 42, 42),
-                red_soft: Color32::from_rgba_unmultiplied(198, 42, 42, 22),
+                accent_soft: Color32::from_rgba_unmultiplied(0, 122, 255, 26),
+                cyan: Color32::from_rgb(0, 122, 255),
+                cyan_soft: Color32::from_rgba_unmultiplied(0, 122, 255, 26),
+                purple: Color32::from_rgba_unmultiplied(60, 60, 67, 153),
+                purple_soft: Color32::from_rgba_unmultiplied(120, 120, 128, 31),
+                green: Color32::from_rgb(52, 199, 89),
+                green_soft: Color32::from_rgba_unmultiplied(52, 199, 89, 31),
+                amber: Color32::from_rgb(255, 149, 0),
+                amber_soft: Color32::from_rgba_unmultiplied(255, 149, 0, 31),
+                red: Color32::from_rgb(255, 59, 48),
+                red_soft: Color32::from_rgba_unmultiplied(255, 59, 48, 26),
             }
         }
     }
@@ -191,28 +191,32 @@ pub fn apply_theme(ctx: &egui::Context, dark: bool) {
     visuals.override_text_color = Some(p.text_primary);
 
     visuals.widgets.noninteractive.bg_fill = p.bg_card;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border);
-    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(8);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(12);
 
     visuals.widgets.inactive.bg_fill = p.bg_elevated;
     visuals.widgets.inactive.weak_bg_fill = p.bg_elevated;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
-    visuals.widgets.inactive.corner_radius = CornerRadius::same(7);
+    visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+    visuals.widgets.inactive.corner_radius = CornerRadius::same(10);
 
     visuals.widgets.hovered.bg_fill = p.bg_card_hover;
     visuals.widgets.hovered.weak_bg_fill = p.bg_card_hover;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.border_strong);
-    visuals.widgets.hovered.corner_radius = CornerRadius::same(7);
+    visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+    visuals.widgets.hovered.corner_radius = CornerRadius::same(10);
 
     visuals.widgets.active.bg_fill = p.accent_soft;
     visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.accent);
-    visuals.widgets.active.corner_radius = CornerRadius::same(7);
+    visuals.widgets.active.corner_radius = CornerRadius::same(10);
 
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = Vec2::new(8.0, 7.0);
-    style.spacing.button_padding = Vec2::new(12.0, 6.0);
+    style.spacing.item_spacing = Vec2::new(10.0, 8.0);
+    style.spacing.button_padding = Vec2::new(14.0, 7.0);
+    style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
+    style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(14.0));
+    style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(20.0));
+    style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
     style.spacing.window_margin = Margin::same(14);
     ctx.set_style(style);
 }
@@ -518,8 +522,7 @@ pub fn nav_section_label(ui: &mut Ui, title: &str, p: &Palette) {
         ui.add_space(10.0);
         ui.label(
             egui::RichText::new(title)
-                .size(10.2)
-                .strong()
+                .size(12.0)
                 .color(p.text_muted),
         );
     });
@@ -540,17 +543,7 @@ pub fn nav_sidebar_row(
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
 
     let fill = if selected {
-        if crate::windows_transparency_enabled() {
-            if p.dark {
-                Color32::from_rgba_unmultiplied(46, 52, 66, 212)
-            } else {
-                Color32::from_rgba_unmultiplied(255, 255, 255, 226)
-            }
-        } else if p.dark {
-            Color32::from_rgb(46, 52, 66)
-        } else {
-            Color32::WHITE
-        }
+        p.accent_soft
     } else if resp.hovered() {
         if p.dark {
             Color32::from_rgba_unmultiplied(255, 255, 255, 10)
@@ -561,24 +554,9 @@ pub fn nav_sidebar_row(
         Color32::TRANSPARENT
     };
 
-    ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
+    ui.painter().rect_filled(rect, CornerRadius::same(10), fill);
 
-    if selected {
-        if !p.dark {
-            ui.painter().rect_stroke(
-                rect,
-                CornerRadius::same(7),
-                Stroke::new(1.0_f32, p.border),
-                StrokeKind::Inside,
-            );
-        }
-        // Signature Windows 11 / Wintoys 3px vertical accent indicator pill on left edge
-        let pill = Rect::from_min_max(
-            Pos2::new(rect.left() + 2.0, rect.top() + 8.0),
-            Pos2::new(rect.left() + 5.0, rect.bottom() - 8.0),
-        );
-        ui.painter().rect_filled(pill, CornerRadius::same(2), p.accent);
-    }
+    // Apple HIG sidebar: selected row is a quiet filled shape, no side bar.
 
     let icon_col = if selected { p.accent } else { p.text_secondary };
     let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + 21.0, rect.center().y), Vec2::splat(14.5));
@@ -646,9 +624,8 @@ pub fn control_center_tile(
         p.border
     };
 
-    ui.painter().rect_filled(rect, CornerRadius::same(11), bg);
-    ui.painter()
-        .rect_stroke(rect, CornerRadius::same(11), Stroke::new(1.0_f32, border), StrokeKind::Inside);
+    ui.painter().rect_filled(rect, CornerRadius::same(12), bg);
+    let _ = border;
 
     // Clipped painter guarantees zero overflow at any window width or DPI
     let clip = ui.painter().with_clip_rect(rect.shrink2(Vec2::new(8.0, 2.0)));
@@ -688,13 +665,7 @@ pub fn control_center_tile(
         if active { accent } else { p.text_secondary },
     );
 
-    if active {
-        clip.circle_filled(
-            Pos2::new(rect.right() - 12.0, rect.top() + 12.0),
-            3.2,
-            accent,
-        );
-    }
+
 
     resp
 }
@@ -708,7 +679,7 @@ pub fn mac_toggle_id(
     enabled: bool,
 ) -> Response {
     ui.push_id(id, |ui| {
-        let desired = Vec2::new(40.0, 20.0);
+        let desired = Vec2::new(44.0, 26.0);
         let (rect, mut resp) = ui.allocate_exact_size(desired, Sense::click());
         if enabled && resp.clicked() {
             *on = !*on;
@@ -718,11 +689,11 @@ pub fn mac_toggle_id(
             let how_on = ui.ctx().animate_bool_responsive(resp.id, *on);
             let radius = rect.height() * 0.5;
             let off_bg = if p.dark {
-                Color32::from_rgb(56, 62, 76)
+                Color32::from_rgba_unmultiplied(120, 120, 128, 90)
             } else {
-                Color32::from_rgb(208, 214, 226)
+                Color32::from_rgba_unmultiplied(120, 120, 128, 82)
             };
-            let on_bg = if enabled { p.accent } else { p.text_muted };
+            let on_bg = if enabled { p.green } else { p.text_muted };
             let bg = lerp_color(off_bg, on_bg, how_on);
 
             ui.painter()
@@ -740,13 +711,7 @@ pub fn mac_toggle_id(
             let knob_r = radius - pad;
             let cx = egui::lerp((rect.left() + radius)..=(rect.right() - radius), how_on);
             let center = Pos2::new(cx, rect.center().y);
-            let knob_col = if !enabled {
-                Color32::from_rgb(185, 190, 200)
-            } else if *on && p.dark {
-                Color32::from_rgb(16, 22, 30)
-            } else {
-                Color32::WHITE
-            };
+            let knob_col = Color32::WHITE;
             ui.painter().circle_filled(center, knob_r, knob_col);
         }
         resp
@@ -775,18 +740,13 @@ pub fn glass_card<R>(ui: &mut Ui, p: &Palette, add_contents: impl FnOnce(&mut Ui
     let target_w = (ui.available_width() - 30.0).max(160.0);
     let resp = egui::Frame::new()
         .fill(p.bg_card)
-        .stroke(Stroke::new(1.0_f32, p.border))
-        .corner_radius(CornerRadius::same(11))
-        .inner_margin(Margin::same(15))
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::same(16))
         .show(ui, |ui| {
             ui.set_min_width(target_w);
             add_contents(ui)
         });
-    let r = resp.response.rect;
-    ui.painter().line_segment(
-        [Pos2::new(r.left() + 12.0, r.top() + 1.0), Pos2::new(r.right() - 12.0, r.top() + 1.0)],
-        Stroke::new(1.0_f32, p.highlight_top),
-    );
     resp.inner
 }
 
@@ -807,14 +767,14 @@ pub fn mac_setting_row_id(
         let left_w = (total_w - 60.0).max(120.0);
 
         ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(
+            let left_resp = ui.allocate_ui_with_layout(
                 Vec2::new(left_w, 0.0),
                 egui::Layout::top_down(egui::Align::LEFT),
                 |ui| {
                     ui.set_max_width(left_w);
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(title).size(13.2).strong().color(p.text_primary));
+                        ui.label(egui::RichText::new(title).size(14.0).color(p.text_primary));
                         if let Some((bt, fg, bg)) = badge {
                             pill_badge(ui, bt, fg, bg);
                         }
@@ -823,7 +783,7 @@ pub fn mac_setting_row_id(
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(subtitle)
-                                    .size(11.6)
+                                    .size(12.0)
                                     .color(p.text_secondary),
                             )
                             .wrap(),
@@ -831,6 +791,14 @@ pub fn mac_setting_row_id(
                     }
                 },
             );
+            // Linha inteira clicável (Apple HIG): clicar no texto alterna igual ao toggle
+            if enabled {
+                let row_rect = left_resp.response.rect;
+                if ui.interact(row_rect, ui.id().with("row_click"), Sense::click()).clicked() {
+                    *value = !*value;
+                    changed = true;
+                }
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if mac_toggle_id(ui, "toggle", value, p, enabled).changed() {
                     changed = true;
@@ -860,14 +828,14 @@ pub fn mac_setting_row(
 pub fn banner_card<R>(
     ui: &mut Ui,
     fill: Color32,
-    border: Color32,
+    _border: Color32,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> R {
     let target_w = (ui.available_width() - 26.0).max(160.0);
     egui::Frame::new()
         .fill(fill)
-        .stroke(Stroke::new(1.0_f32, border))
-        .corner_radius(CornerRadius::same(10))
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(12))
         .inner_margin(Margin::symmetric(13, 9))
         .show(ui, |ui| {
             ui.set_min_width(target_w);
@@ -883,37 +851,34 @@ pub fn pill_badge(ui: &mut Ui, text: &str, fg: Color32, bg: Color32) {
         .corner_radius(CornerRadius::same(20))
         .inner_margin(Margin::symmetric(8, 2))
         .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).size(10.8).strong().color(fg));
+            ui.label(egui::RichText::new(text).size(12.0).color(fg));
         });
 }
 
 /// Primary Fluent accent button.
 pub fn primary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(12.4).strong().color(p.accent_text))
+    let btn = egui::Button::new(egui::RichText::new(label).size(14.0).color(p.accent_text))
         .fill(p.accent)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(7));
+        .corner_radius(CornerRadius::same(10));
     ui.add(btn)
 }
 
 /// Subtle secondary Fluent button.
 pub fn secondary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(12.4).color(p.text_primary))
+    let btn = egui::Button::new(egui::RichText::new(label).size(14.0).color(p.accent))
         .fill(p.bg_elevated)
-        .stroke(Stroke::new(1.0_f32, p.border_strong))
-        .corner_radius(CornerRadius::same(7));
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(10));
     ui.add(btn)
 }
 
 /// Subtle danger/restore outline button.
 pub fn danger_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(12.4).strong().color(p.red))
+    let btn = egui::Button::new(egui::RichText::new(label).size(14.0).color(p.red))
         .fill(p.red_soft)
-        .stroke(Stroke::new(
-            1.0_f32,
-            Color32::from_rgba_unmultiplied(p.red.r(), p.red.g(), p.red.b(), 110),
-        ))
-        .corner_radius(CornerRadius::same(7));
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(10));
     ui.add(btn)
 }
 
