@@ -27,7 +27,10 @@ use surfaceapp_core::gpu_prefs::GpuPrefsSummary;
 use surfaceapp_core::gtx::{GtxInfo, GtxState, NvmlTelemetry};
 use surfaceapp_core::kbd_led::KeyboardLedState;
 use surfaceapp_core::power::{CpuClockInfo, PowerSnapshot, WinPowerMode, POWER_TWEAKS};
-use surfaceapp_core::screen_off::{AutomationSettings, AutomationSnapshot, ScreenAutomationHandle};
+use surfaceapp_core::screen_off::{
+    save_pos_key_label, AutomationSettings, AutomationSnapshot, ScreenAutomationHandle,
+    SAVE_POS_KEYS,
+};
 use surfaceapp_core::vive::{ViveState, ViveStatus, VIVETOOL_BUNDLED_VERSION, VIVE_FEATURES};
 use surfaceapp_core::{
     battery, desktop_cap, display, gaming, god, gpu_prefs, gtx, install, kbd_led, log, power,
@@ -215,6 +218,7 @@ fn automation_settings_from_cfg(cfg: &Config) -> AutomationSettings {
         macro_134_enabled: cfg.macro_134_enabled,
         macro_134_interval_ms: cfg.macro_134_interval_ms,
         macro_134_last_key: cfg.macro_134_last_key,
+        game_save_pos_vk: cfg.game_save_pos_vk,
     }
 }
 
@@ -3507,8 +3511,14 @@ impl SurfaceGuiApp {
             if mac_setting_row_id(
                 ui,
                 "auto_game_enabled",
-                "Automação para jogos (Atalhos F6 / F7 / F8 / F9)",
-                "Liga o clique automático no cursor (F6), em um ponto salvo (F8 para marcar, F7 para ligar) e o modo de clique com tela apagada (F9).",
+                &format!(
+                    "Automação para jogos (Atalhos F6 / F7 / {} / F9)",
+                    save_pos_key_label(self.cfg.game_save_pos_vk)
+                ),
+                &format!(
+                    "Liga o clique automático no cursor (F6), em um ponto salvo ({} para marcar, F7 para ligar) e o modo de clique com tela apagada (F9).",
+                    save_pos_key_label(self.cfg.game_save_pos_vk)
+                ),
                 Some((
                     if auto_on { "Habilitado" } else { "Desligado" },
                     if auto_on { p.green } else { p.text_muted },
@@ -3547,9 +3557,10 @@ impl SurfaceGuiApp {
                         if self.auto_snap.click_pos_active { p.green } else { p.text_secondary },
                         if self.auto_snap.click_pos_active { p.green_soft } else { p.bg_elevated },
                     );
+                    let save_key = save_pos_key_label(self.cfg.game_save_pos_vk);
                     let pos_lbl = match self.auto_snap.saved_pos {
-                        Some((x, y)) => format!("F8 Salvo: X={x}, Y={y}"),
-                        None => "F8 Posição: Não definida".to_string(),
+                        Some((x, y)) => format!("{save_key} Salvo: X={x}, Y={y}"),
+                        None => format!("{save_key} Posição: Não definida"),
                     };
                     pill_badge(ui, &pos_lbl, p.cyan, p.cyan_soft);
                     pill_badge(
@@ -3573,6 +3584,42 @@ impl SurfaceGuiApp {
                 });
 
                 hairline(ui, p);
+
+                // Tecla de marcar posicao trocavel (padrao F13: nao abre print
+                // como o F8 e o Muse consegue enviar via SendInput)
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        egui::RichText::new("Tecla de marcar posição:")
+                            .size(12.2)
+                            .color(p.text_secondary),
+                    );
+                    for (vk, lbl) in SAVE_POS_KEYS {
+                        let active = self.cfg.game_save_pos_vk == *vk;
+                        let btn = egui::Button::new(
+                            egui::RichText::new(*lbl).size(11.8).color(if active {
+                                p.accent_text
+                            } else {
+                                p.text_primary
+                            }),
+                        )
+                        .fill(if active { p.accent } else { p.bg_elevated })
+                        .corner_radius(CornerRadius::same(7));
+                        if ui.add(btn).clicked() {
+                            self.cfg.game_save_pos_vk = *vk;
+                            self.sync_automation_cfg();
+                            self.save_cfg_checked();
+                        }
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(
+                        "F13 é o padrão: não existe no teclado físico, não abre o app de print e o Muse consegue ativar remotamente.",
+                    )
+                    .size(11.5)
+                    .color(p.text_muted),
+                );
+
+                ui.add_space(6.0);
 
                 // F7 Saved Position Interval Presets
                 ui.label(

@@ -88,6 +88,40 @@ pub struct AutomationSettings {
     pub macro_134_interval_ms: u32,
     /// Ultima tecla da sequencia antes de voltar ao 1 (3..=10, onde 10 = tecla 0)
     pub macro_134_last_key: u8,
+    /// VK da tecla de marcar posicao (trocavel; padrao F13)
+    pub game_save_pos_vk: u32,
+}
+
+/// Opcoes da tecla de marcar posicao: (VK, rotulo). F13 e o padrao porque nao
+/// conflita com app de print (F8) nem existe no teclado fisico; o Muse envia
+/// via SendInput e o hook aceita tecla injetada so nos atalhos de jogo.
+pub const SAVE_POS_KEYS: &[(u32, &str)] = &[
+    (0x77, "F8"),
+    (0x79, "F10"),
+    (0x7A, "F11"),
+    (0x7B, "F12"),
+    (0x7C, "F13"),
+    (0x7D, "F14"),
+    (0x7E, "F15"),
+    (0x2D, "Insert"),
+    (0x13, "Pause"),
+];
+pub const DEFAULT_SAVE_POS_VK: u32 = 0x7C; // F13
+
+pub fn sanitize_save_pos_vk(vk: u32) -> u32 {
+    if SAVE_POS_KEYS.iter().any(|(k, _)| *k == vk) {
+        vk
+    } else {
+        DEFAULT_SAVE_POS_VK
+    }
+}
+
+pub fn save_pos_key_label(vk: u32) -> &'static str {
+    SAVE_POS_KEYS
+        .iter()
+        .find(|(k, _)| *k == vk)
+        .map(|(_, l)| *l)
+        .unwrap_or("F13")
 }
 
 impl Default for AutomationSettings {
@@ -103,6 +137,7 @@ impl Default for AutomationSettings {
             macro_134_enabled: false,
             macro_134_interval_ms: 100,
             macro_134_last_key: 4,
+            game_save_pos_vk: DEFAULT_SAVE_POS_VK,
         }
     }
 }
@@ -151,6 +186,7 @@ struct SharedState {
     macro_134_enabled: AtomicBool,
     macro_134_interval_ms: AtomicU32,
     macro_134_last_key: AtomicU8,
+    game_save_pos_vk: AtomicU32,
 
     // Runtime action requests & states
     req_toggle_screen: AtomicBool,
@@ -201,7 +237,7 @@ static ENTRY_MOUSE_Y: AtomicI32 = AtomicI32::new(0);
 static KEY1_HELD: AtomicBool = AtomicBool::new(false);
 static F6_HELD: AtomicBool = AtomicBool::new(false);
 static F7_HELD: AtomicBool = AtomicBool::new(false);
-static F8_HELD: AtomicBool = AtomicBool::new(false);
+static SAVE_POS_HELD: AtomicBool = AtomicBool::new(false);
 static F9_HELD: AtomicBool = AtomicBool::new(false);
 
 fn reset_hook_key_states() {
@@ -211,7 +247,7 @@ fn reset_hook_key_states() {
     KEY1_HELD.store(false, Ordering::Relaxed);
     F6_HELD.store(false, Ordering::Relaxed);
     F7_HELD.store(false, Ordering::Relaxed);
-    F8_HELD.store(false, Ordering::Relaxed);
+    SAVE_POS_HELD.store(false, Ordering::Relaxed);
     F9_HELD.store(false, Ordering::Relaxed);
 }
 
@@ -293,7 +329,28 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                     st.wake_worker();
                 }
 
-                // Game Automation hotkeys (ONLY active when enabled by user)
+                if kb.vkCode == 0x31 && st.game_auto_enabled.load(Ordering::Relaxed) && st.macro_134_enabled.load(Ordering::Relaxed) {
+                        if is_down && !KEY1_HELD.swap(true, Ordering::Relaxed) {
+                            if !st.screen_off.load(Ordering::Relaxed) {
+                                let next = !st.macro_134_active.load(Ordering::Relaxed);
+                                st.macro_134_active.store(next, Ordering::Relaxed);
+                                if next {
+                                    st.macro_134_reset.store(true, Ordering::Release);
+                                }
+                                st.wake_worker();
+                            }
+                        } else if is_up {
+                            KEY1_HELD.store(false, Ordering::Relaxed);
+                        }
+                    }
+                }
+
+                // Game Automation hotkeys (ONLY active when enabled by user).
+                // Aceita tecla INJETADA (SendInput) de proposito: e assim que o
+                // Muse ativa a automacao remotamente. Antes o bloco inteiro
+                // ficava dentro de `if !injected` e o F8 sintetico era ignorado
+                // (e ainda abria o app de print). Macro da tecla 1, Alt+P e Esc
+                // continuam so fisicos acima, entao o macro nao se auto-dispara.
                 if st.game_auto_enabled.load(Ordering::Relaxed) {
                     if kb.vkCode == 0x75 {
                         if is_down && !F6_HELD.swap(true, Ordering::Relaxed) {
@@ -311,12 +368,13 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                             F7_HELD.store(false, Ordering::Relaxed);
                         }
                     }
-                    if kb.vkCode == 0x77 {
-                        if is_down && !F8_HELD.swap(true, Ordering::Relaxed) {
+                    // Marcar posicao: tecla trocavel (padrao F13, sem conflito)
+                    if kb.vkCode == st.game_save_pos_vk.load(Ordering::Relaxed) {
+                        if is_down && !SAVE_POS_HELD.swap(true, Ordering::Relaxed) {
                             st.req_save_pos.store(true, Ordering::Release);
                             st.wake_worker();
                         } else if is_up {
-                            F8_HELD.store(false, Ordering::Relaxed);
+                            SAVE_POS_HELD.store(false, Ordering::Relaxed);
                         }
                     }
                     if kb.vkCode == 0x78 {
@@ -327,22 +385,7 @@ unsafe extern "system" fn kb_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM
                             F9_HELD.store(false, Ordering::Relaxed);
                         }
                     }
-                    if kb.vkCode == 0x31 && st.macro_134_enabled.load(Ordering::Relaxed) {
-                        if is_down && !KEY1_HELD.swap(true, Ordering::Relaxed) {
-                            if !st.screen_off.load(Ordering::Relaxed) {
-                                let next = !st.macro_134_active.load(Ordering::Relaxed);
-                                st.macro_134_active.store(next, Ordering::Relaxed);
-                                if next {
-                                    st.macro_134_reset.store(true, Ordering::Release);
-                                }
-                                st.wake_worker();
-                            }
-                        } else if is_up {
-                            KEY1_HELD.store(false, Ordering::Relaxed);
-                        }
-                    }
                 }
-            }
         }
     }
     CallNextHookEx(hook, code, wparam, lparam)
@@ -380,6 +423,7 @@ impl ScreenAutomationHandle {
             macro_134_enabled: AtomicBool::new(initial.macro_134_enabled),
             macro_134_interval_ms: AtomicU32::new(initial.macro_134_interval_ms.clamp(25, 10_000)),
             macro_134_last_key: AtomicU8::new(initial.macro_134_last_key.clamp(3, 10)),
+            game_save_pos_vk: AtomicU32::new(sanitize_save_pos_vk(initial.game_save_pos_vk)),
             req_toggle_screen: AtomicBool::new(false),
             req_enter_screen_off: AtomicBool::new(false),
             req_wake_screen: AtomicBool::new(false),
@@ -455,6 +499,9 @@ impl ScreenAutomationHandle {
         self.shared
             .macro_134_interval_ms
             .store(s.macro_134_interval_ms.clamp(25, 10_000), Ordering::Relaxed);
+        self.shared
+            .game_save_pos_vk
+            .store(sanitize_save_pos_vk(s.game_save_pos_vk), Ordering::Relaxed);
         let last_key = s.macro_134_last_key.clamp(3, 10);
         if self.shared.macro_134_last_key.swap(last_key, Ordering::Relaxed) != last_key {
             // Sequencia mudou: recomeca do 3 na proxima execucao

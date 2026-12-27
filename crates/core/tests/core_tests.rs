@@ -2,7 +2,10 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use surfaceapp_core::config::Config;
-use surfaceapp_core::screen_off::{macro_134_sequence, AutomationSettings, ScreenAutomationHandle};
+use surfaceapp_core::screen_off::{
+    macro_134_sequence, sanitize_save_pos_vk, save_pos_key_label, AutomationSettings,
+    ScreenAutomationHandle, DEFAULT_SAVE_POS_VK,
+};
 use surfaceapp_core::{battery, gaming, god, gpu_prefs, gtx, power};
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -42,6 +45,7 @@ fn test_config_v030_backwards_compatibility() {
     assert!(!cfg.game_automation_enabled);
     assert!(!cfg.macro_134_enabled);
     assert_eq!(cfg.macro_134_last_key, 4, "sequencia padrao 3->4->1");
+    assert_eq!(cfg.game_save_pos_vk, 0x7C, "tecla de marcar posicao padrao F13");
     assert_eq!(cfg.click_cursor_interval_ms, 50);
     assert_eq!(cfg.click_pos_interval_ms, 60_000);
 }
@@ -316,6 +320,7 @@ fn test_screen_automation_lifecycle_and_safe_drop() {
         macro_134_enabled: false,
         macro_134_interval_ms: 0,
         macro_134_last_key: 4,
+        game_save_pos_vk: DEFAULT_SAVE_POS_VK,
     });
 
     std::thread::sleep(Duration::from_millis(120));
@@ -338,6 +343,7 @@ fn test_screen_automation_lifecycle_and_safe_drop() {
         macro_134_enabled: false,
         macro_134_interval_ms: 100,
         macro_134_last_key: 4,
+        game_save_pos_vk: DEFAULT_SAVE_POS_VK,
     });
     handle.stop_all_macros();
 
@@ -1889,4 +1895,16 @@ fn test_macro_134_sequence_add_remove_keys() {
     // Fora da faixa limita em 3..=10
     assert_eq!(macro_134_sequence(0), macro_134_sequence(3));
     assert_eq!(macro_134_sequence(99), macro_134_sequence(10));
+}
+
+#[test]
+fn test_save_pos_key_configurable() {
+    assert_eq!(DEFAULT_SAVE_POS_VK, 0x7C); // F13
+    assert_eq!(sanitize_save_pos_vk(0x77), 0x77); // F8 continua opcao
+    assert_eq!(sanitize_save_pos_vk(0x7C), 0x7C);
+    assert_eq!(sanitize_save_pos_vk(0x41), DEFAULT_SAVE_POS_VK); // 'A' invalido -> F13
+    assert_eq!(sanitize_save_pos_vk(0), DEFAULT_SAVE_POS_VK);
+    assert_eq!(save_pos_key_label(0x7C), "F13");
+    assert_eq!(save_pos_key_label(0x77), "F8");
+    assert_eq!(AutomationSettings::default().game_save_pos_vk, 0x7C);
 }

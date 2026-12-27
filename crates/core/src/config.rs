@@ -116,6 +116,12 @@ fn default_macro_134_last_key() -> u8 {
     4
 }
 
+/// Tecla padrao de marcar posicao: F13 (0x7C). Nao existe no teclado fisico do
+/// Surface e nao abre app de print como o F8; o Muse consegue enviar via SendInput.
+fn default_game_save_pos_vk() -> u32 {
+    crate::screen_off::DEFAULT_SAVE_POS_VK
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum HomeWidgetKind {
     CoolMode,
@@ -271,6 +277,10 @@ pub struct Config {
     /// 3 = 3->1, 4 = 3->4->1 (padrao), 5 = 3->4->5->1, ..., 10 = 3->4->5->6->7->8->9->0->1
     #[serde(default = "default_macro_134_last_key")]
     pub macro_134_last_key: u8,
+    /// Tecla (VK) de marcar a posicao salva do auto-clicker, trocavel na UI.
+    /// Padrao F13; opcoes em screen_off::SAVE_POS_KEYS.
+    #[serde(default = "default_game_save_pos_vk")]
+    pub game_save_pos_vk: u32,
     /// Backups de valores originais dos ajustes da aba Jogo / God
     pub tweak_backups: BTreeMap<String, String>,
 
@@ -343,6 +353,7 @@ impl Default for Config {
             macro_134_enabled: false,
             macro_134_interval_ms: 100,
             macro_134_last_key: default_macro_134_last_key(),
+            game_save_pos_vk: default_game_save_pos_vk(),
             tweak_backups: BTreeMap::new(),
             game_res_auto_enabled: true,
             game_resolutions: BTreeMap::new(),
