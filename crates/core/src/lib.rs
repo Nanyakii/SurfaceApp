@@ -16,7 +16,7 @@ pub mod proc_mem;
 pub mod screen_off;
 pub mod vive;
 
-pub const APP_VERSION: &str = "0.6.0";
+pub const APP_VERSION: &str = "0.6.1";
 
 /// Approximate Unix epoch seconds of the most recent system boot (`now - GetTickCount64()`).
 pub fn current_boot_epoch_secs() -> u64 {

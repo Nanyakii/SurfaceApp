@@ -1702,8 +1702,6 @@ impl SurfaceGuiApp {
             ui.add_space(10.0);
         }
 
-        self.ui_ponte_card(ui, p);
-
         // Contextual slim status banner (Keyboard Cleaning Lock, Cool Mode, OR 99% Turbo cap)
         if self.auto_snap.kbd_cleaning_locked {
             banner_card(ui, p.amber_soft, p.amber, |ui| {
@@ -1836,7 +1834,7 @@ impl SurfaceGuiApp {
             ac_online: self.bat.ac_online,
             status_label: &status_label,
         };
-        self.model3d.draw(ui, p, &tel, 316.0);
+        self.model3d.draw(ui, p, &tel, 272.0);
 
         // Compact Keyboard LED Sync & Cleaning Lock control strip
         ui.add_space(5.0);
@@ -2179,6 +2177,10 @@ impl SurfaceGuiApp {
             self.activate_home_widget(kind);
         }
 
+        ui.add_space(14.0);
+
+        // Ponte/API depois do 3D e dos widgets rápidos (não empurra o Início pra baixo da dobra)
+        self.ui_ponte_card(ui, p);
         ui.add_space(14.0);
 
         // =====================================================================

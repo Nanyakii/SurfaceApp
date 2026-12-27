@@ -540,7 +540,7 @@ pub fn nav_sidebar_row(
     badge: Option<(&str, Color32)>,
     p: &Palette,
 ) -> Response {
-    let desired = Vec2::new(ui.available_width(), 28.0);
+    let desired = Vec2::new(ui.available_width(), 32.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
 
     let fill = if selected {
@@ -559,13 +559,25 @@ pub fn nav_sidebar_row(
 
     // Apple HIG sidebar: selected row is a quiet filled shape, no side bar.
 
-    let icon_col = if selected { p.accent } else { p.text_secondary };
-    let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + 16.0, rect.center().y), Vec2::splat(14.0));
-    draw_icon(ui.painter(), icon_rect, icon, icon_col);
+    // Ícone em squircle colorido (estilo Ajustes Apple): cor = identidade da seção.
+    let well_col = match icon {
+        IconKind::Home => p.accent,
+        IconKind::Game => Color32::from_rgb(175, 82, 222),
+        IconKind::God => p.amber,
+        IconKind::Shield => p.green,
+        IconKind::Power => p.red,
+        IconKind::Windows => p.accent,
+        IconKind::Tools => Color32::from_rgb(142, 142, 147),
+        _ => p.accent,
+    };
+    let well = Rect::from_center_size(Pos2::new(rect.left() + 17.0, rect.center().y), Vec2::splat(22.0));
+    ui.painter().rect_filled(well, CornerRadius::same(6), well_col);
+    let icon_rect = Rect::from_center_size(well.center(), Vec2::splat(13.5));
+    draw_icon(ui.painter(), icon_rect, icon, Color32::WHITE);
 
     let text_col = if selected { p.text_primary } else { p.text_secondary };
     ui.painter().text(
-        Pos2::new(rect.left() + 32.0, rect.center().y),
+        Pos2::new(rect.left() + 38.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(13.0),
