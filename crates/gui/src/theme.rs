@@ -1,5 +1,5 @@
-//! Minimalist Windows 11 Fluent / Wintoys-inspired theme with Apple-level breathing room,
-//! clean Mica-like surfaces, crisp DPI-independent vector icons, and zero visual clutter.
+//! Apple HIG theme sobre o app existente: fundo agrupado, caixas sem borda,
+//! botões preenchidos/cinza, toggles de sistema e ícones vetoriais próprios.
 
 use eframe::egui::{
     self, Color32, CornerRadius, Margin, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2,
@@ -17,8 +17,6 @@ pub struct Palette {
     /// Opaque hairline divider color (prevents OpenGL backbuffer bleed on panel frames!)
     pub panel_divider: Color32,
     pub border: Color32,
-    pub border_strong: Color32,
-    pub highlight_top: Color32,
     pub text_primary: Color32,
     pub text_secondary: Color32,
     pub text_muted: Color32,
@@ -59,8 +57,6 @@ impl Palette {
                 bg_elevated: surf(44, 44, 46, 255),
                 panel_divider: Color32::from_rgb(56, 56, 58),
                 border: Color32::from_rgba_unmultiplied(84, 84, 88, 160),
-                border_strong: Color32::from_rgba_unmultiplied(84, 84, 88, 200),
-                highlight_top: Color32::TRANSPARENT,
                 text_primary: Color32::WHITE,
                 text_secondary: Color32::from_rgba_unmultiplied(235, 235, 245, 153),
                 text_muted: Color32::from_rgba_unmultiplied(235, 235, 245, 102),
@@ -90,8 +86,6 @@ impl Palette {
                 bg_elevated: Color32::from_rgba_unmultiplied(120, 120, 128, 31),
                 panel_divider: Color32::from_rgb(209, 209, 214),
                 border: Color32::from_rgba_unmultiplied(60, 60, 67, 74),
-                border_strong: Color32::from_rgba_unmultiplied(60, 60, 67, 110),
-                highlight_top: Color32::TRANSPARENT,
                 text_primary: Color32::BLACK,
                 text_secondary: Color32::from_rgba_unmultiplied(60, 60, 67, 153),
                 text_muted: Color32::from_rgba_unmultiplied(60, 60, 67, 102),
@@ -113,7 +107,7 @@ impl Palette {
     }
 }
 
-/// Load Windows' native Segoe UI Variable font (0 bytes added to binary!) and configure calm Fluent spacing.
+/// Fonte do sistema (0 bytes no binário) e espaçamento Apple HIG.
 pub fn configure_fonts_and_style(ctx: &egui::Context, dark: bool) {
     let mut fonts = egui::FontDefinitions::default();
     let primary_candidates = [
@@ -211,6 +205,7 @@ pub fn apply_theme(ctx: &egui::Context, dark: bool) {
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
+    style.animation_time = 0.22; // toggles/nav com easing calmo, sem pulso
     style.spacing.item_spacing = Vec2::new(8.0, 6.0);
     style.spacing.button_padding = Vec2::new(12.0, 5.0);
     style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
@@ -244,7 +239,7 @@ pub enum IconKind {
     Memory,
 }
 
-/// Crisp DPI-independent Fluent / SF-inspired monochrome vector icons.
+/// Ícones vetoriais monocromáticos estilo SF Symbols.
 pub fn draw_icon(painter: &egui::Painter, rect: Rect, kind: IconKind, color: Color32) {
     let c = rect.center();
     let s = rect.width().min(rect.height()) * 0.5;
@@ -530,8 +525,7 @@ pub fn nav_section_label(ui: &mut Ui, title: &str, p: &Palette) {
     ui.add_space(4.0);
 }
 
-/// Authentic Wintoys / Windows 11 Fluent NavigationView row:
-/// subtle translucent pill background + crisp 3px vertical Fluent accent indicator bar on the left!
+/// Linha de navegação Apple HIG: forma preenchida discreta + squircle colorido.
 pub fn nav_sidebar_row(
     ui: &mut Ui,
     icon: IconKind,
@@ -604,7 +598,7 @@ pub fn nav_sidebar_row(
     resp
 }
 
-/// Calm, tactile Wintoys / Apple quick-action card (clipped safely so text NEVER overflows!).
+/// Widget rápido Apple HIG (clipped safely so text NEVER overflows!).
 pub fn control_center_tile(
     ui: &mut Ui,
     icon: IconKind,
@@ -629,16 +623,9 @@ pub fn control_center_tile(
         p.bg_card
     };
 
-    let border = if active {
-        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 140)
-    } else if resp.hovered() {
-        p.border_strong
-    } else {
-        p.border
-    };
-
+    // Pressionado escurece na hora (feedback tátil Apple), sem borda.
+    let bg = if resp.is_pointer_button_down_on() { lerp_color(bg, p.text_primary, 0.08) } else { bg };
     ui.painter().rect_filled(rect, CornerRadius::same(10), bg);
-    let _ = border;
 
     // Clipped painter guarantees zero overflow at any window width or DPI
     let clip = ui.painter().with_clip_rect(rect.shrink2(Vec2::new(8.0, 2.0)));
@@ -683,7 +670,7 @@ pub fn control_center_tile(
     resp
 }
 
-/// Clean Windows 11 Fluent / Apple-smooth spring toggle switch with explicit stable ID.
+/// Toggle de sistema Apple (44x26, verde) com ID estável.
 pub fn mac_toggle_id(
     ui: &mut Ui,
     id: impl std::hash::Hash,
@@ -711,20 +698,13 @@ pub fn mac_toggle_id(
 
             ui.painter()
                 .rect_filled(rect, CornerRadius::same(radius as u8), bg);
-            if !enabled {
-                ui.painter().rect_stroke(
-                    rect,
-                    CornerRadius::same(radius as u8),
-                    Stroke::new(1.0_f32, p.border_strong),
-                    StrokeKind::Inside,
-                );
-            }
 
             let pad = 3.0;
             let knob_r = radius - pad;
             let cx = egui::lerp((rect.left() + radius)..=(rect.right() - radius), how_on);
             let center = Pos2::new(cx, rect.center().y);
             let knob_col = Color32::WHITE;
+            ui.painter().circle_filled(center + Vec2::new(0.0, 1.0), knob_r, Color32::from_rgba_unmultiplied(0, 0, 0, 36));
             ui.painter().circle_filled(center, knob_r, knob_col);
         }
         resp
@@ -732,7 +712,7 @@ pub fn mac_toggle_id(
     .inner
 }
 
-/// Clean Windows 11 Fluent / Apple-smooth spring toggle switch.
+/// Toggle de sistema Apple.
 #[allow(dead_code)]
 pub fn mac_toggle(ui: &mut Ui, on: &mut bool, p: &Palette, enabled: bool) -> Response {
     mac_toggle_id(ui, "mac_toggle_anon", on, p, enabled)
@@ -748,7 +728,7 @@ pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     )
 }
 
-/// Full-width Wintoys / Fluent calm card container (always aligns cleanly to the grid!).
+/// Caixa agrupada Apple HIG: sem borda, raio 10, padding 16x12.
 pub fn glass_card<R>(ui: &mut Ui, p: &Palette, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
     let target_w = (ui.available_width() - 32.0).max(160.0);
     let resp = egui::Frame::new()
@@ -763,7 +743,7 @@ pub fn glass_card<R>(ui: &mut Ui, p: &Palette, add_contents: impl FnOnce(&mut Ui
     resp.inner
 }
 
-/// Clean Wintoys setting row with explicit stable ID so dynamic banners/search NEVER shift toggle state!
+/// Linha de ajuste Apple HIG com ID estável so dynamic banners/search NEVER shift toggle state!
 pub fn mac_setting_row_id(
     ui: &mut Ui,
     id: impl std::hash::Hash,
@@ -823,7 +803,7 @@ pub fn mac_setting_row_id(
     .inner
 }
 
-/// Clean Wintoys setting row with strictly bounded left text column (keyed by `title`).
+/// Linha de ajuste Apple HIG com coluna de texto limitada (keyed by `title`).
 #[allow(dead_code)]
 pub fn mac_setting_row(
     ui: &mut Ui,
@@ -868,18 +848,20 @@ pub fn pill_badge(ui: &mut Ui, text: &str, fg: Color32, bg: Color32) {
         });
 }
 
-/// Primary Fluent accent button.
+/// Botão primário preenchido Apple HIG.
 pub fn primary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
-    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.accent_text))
+    let btn = egui::Button::new(egui::RichText::new(label).size(13.0).strong().color(p.accent_text))
+        .min_size(Vec2::new(0.0, 28.0))
         .fill(p.accent)
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(8));
     ui.add(btn)
 }
 
-/// Subtle secondary Fluent button.
+/// Botão secundário cinza Apple HIG.
 pub fn secondary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
     let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.accent))
+        .min_size(Vec2::new(0.0, 28.0))
         .fill(p.bg_elevated)
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(8));
@@ -889,6 +871,7 @@ pub fn secondary_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
 /// Subtle danger/restore outline button.
 pub fn danger_button(ui: &mut Ui, label: &str, p: &Palette) -> Response {
     let btn = egui::Button::new(egui::RichText::new(label).size(13.0).color(p.red))
+        .min_size(Vec2::new(0.0, 28.0))
         .fill(p.red_soft)
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(8));
@@ -906,7 +889,7 @@ pub fn hairline(ui: &mut Ui, p: &Palette) {
     ui.add_space(8.0);
 }
 
-/// Crisp Fluent-style crescent moon polygon via exact circle-circle intersection:
+/// Lua crescente vetorial via exact circle-circle intersection:
 /// outer circle centered at `c` (r_out = s * 0.68), inner cutout circle offset
 /// toward upper-right (-42 deg) so the crescent forms a classic C-curve silhouette.
 fn moon_crescent_points(c: Pos2, s: f32) -> Vec<Pos2> {

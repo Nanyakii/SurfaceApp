@@ -1079,7 +1079,7 @@ impl eframe::App for SurfaceGuiApp {
         let p = Palette::from_dark(self.cfg.tema_escuro);
 
         // =====================================================================
-        // 1. MINIMALIST WINTOYS / WINDOWS 11 COLLAPSIBLE NAVIGATION SIDEBAR
+        // 1. MENU LATERAL APPLE HIG (RECOLHÍVEL)
         // =====================================================================
         if !self.cfg.sidebar_collapsed {
             let sidebar_resp = egui::SidePanel::left("wintoys_sidebar")
@@ -1285,7 +1285,7 @@ impl eframe::App for SurfaceGuiApp {
                                 .color(p.text_primary),
                         )
                         .fill(p.bg_card)
-                        .stroke(Stroke::new(1.0_f32, p.border_strong))
+                        .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(7))
                         .min_size(Vec2::new(ui.available_width(), 29.0));
                         if ui
@@ -1317,7 +1317,7 @@ impl eframe::App for SurfaceGuiApp {
 
                     egui::Frame::new()
                         .fill(p.bg_card)
-                        .stroke(Stroke::new(1.0_f32, p.border))
+                        .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(8))
                         .inner_margin(Margin::symmetric(10, 7))
                         .show(ui, |ui| {
@@ -1372,7 +1372,7 @@ impl eframe::App for SurfaceGuiApp {
                             egui::RichText::new("☰").size(14.5).color(p.text_primary),
                         )
                         .fill(p.bg_card)
-                        .stroke(Stroke::new(1.0_f32, p.border))
+                        .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(6));
                         if ui
                             .add(ebtn)
@@ -1451,7 +1451,7 @@ impl eframe::App for SurfaceGuiApp {
                         // Minimalist Search Pill
                         egui::Frame::new()
                             .fill(p.bg_card)
-                            .stroke(Stroke::new(1.0_f32, p.border))
+                            .stroke(Stroke::NONE)
                             .corner_radius(CornerRadius::same(7))
                             .inner_margin(Margin::symmetric(8, 3))
                             .show(ui, |ui| {
@@ -1848,11 +1848,8 @@ impl SurfaceGuiApp {
                 }),
             )
             .fill(if self.kbd_led_state.is_on { p.accent_soft } else { p.bg_card })
-            .stroke(Stroke::new(
-                1.0_f32,
-                if self.kbd_led_state.is_on { p.accent } else { p.border },
-            ))
-            .corner_radius(CornerRadius::same(14));
+            .stroke(Stroke::NONE)
+            .corner_radius(CornerRadius::same(10));
             if ui
                 .add(led_btn)
                 .on_hover_text("Alterna o brilho da retroiluminação 3D do teclado (0 = apagado, 1..3 = baixo/médio/alto).")
@@ -1878,8 +1875,8 @@ impl SurfaceGuiApp {
                 }),
             )
             .fill(p.bg_card)
-            .stroke(Stroke::new(1.0_f32, p.border))
-            .corner_radius(CornerRadius::same(14));
+            .stroke(Stroke::NONE)
+            .corner_radius(CornerRadius::same(10));
             if ui.add(sync_btn).clicked() {
                 self.cfg.kbd_led_sync_enabled = !self.cfg.kbd_led_sync_enabled;
                 self.save_cfg_checked();
@@ -1903,15 +1900,8 @@ impl SurfaceGuiApp {
             } else {
                 p.bg_card
             })
-            .stroke(Stroke::new(
-                1.0_f32,
-                if self.auto_snap.kbd_cleaning_locked {
-                    p.amber
-                } else {
-                    p.border
-                },
-            ))
-            .corner_radius(CornerRadius::same(14));
+            .stroke(Stroke::NONE)
+            .corner_radius(CornerRadius::same(10));
             if ui
                 .add(lock_btn)
                 .on_hover_text("Você também pode segurar 0.85s sobre o teclado 3D acima para travar/destravar.")
@@ -1936,11 +1926,8 @@ impl SurfaceGuiApp {
                 }),
             )
             .fill(if self.cfg.live_desktop_capture { p.accent_soft } else { p.bg_card })
-            .stroke(Stroke::new(
-                1.0_f32,
-                if self.cfg.live_desktop_capture { p.accent } else { p.border },
-            ))
-            .corner_radius(CornerRadius::same(14));
+            .stroke(Stroke::NONE)
+            .corner_radius(CornerRadius::same(10));
             if ui
                 .add(cap_btn)
                 .on_hover_text("Projeta a área de trabalho na tela 3D (usa WDA_EXCLUDEFROMCAPTURE). Desligue para permitir tirar print do SurfaceApp com Lightshot.")
@@ -1984,11 +1971,8 @@ impl SurfaceGuiApp {
                     }),
                 )
                 .fill(if self.editing_home_widgets { p.accent } else { p.bg_card })
-                .stroke(Stroke::new(
-                    1.0_f32,
-                    if self.editing_home_widgets { p.accent } else { p.border },
-                ))
-                .corner_radius(CornerRadius::same(14));
+                .stroke(Stroke::NONE)
+                .corner_radius(CornerRadius::same(10));
                 if ui.add(ebtn).clicked() {
                     self.editing_home_widgets = !self.editing_home_widgets;
                 }
@@ -2040,8 +2024,8 @@ impl SurfaceGuiApp {
                                     .color(p.text_primary),
                             )
                             .fill(p.bg_elevated)
-                            .stroke(Stroke::new(1.0_f32, p.border_strong))
-                            .corner_radius(CornerRadius::same(12));
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(10));
                             if ui.add(abtn).clicked() {
                                 self.cfg.home_widgets.push(w);
                                 self.cfg.home_widgets_customized = true;
@@ -2226,10 +2210,7 @@ impl SurfaceGuiApp {
                             .color(if active { p.accent_text } else { p.text_primary }),
                     )
                     .fill(if active { p.accent } else { p.bg_elevated })
-                    .stroke(Stroke::new(
-                        1.0_f32,
-                        if active { p.accent } else { p.border },
-                    ))
+                    .stroke(Stroke::NONE)
                     .corner_radius(CornerRadius::same(7));
                     if ui.add(btn).on_hover_text(&pr.detail).clicked() && !active {
                         let (w, h) = (pr.width, pr.height);
@@ -2752,11 +2733,11 @@ impl SurfaceGuiApp {
     // PAGE 2: MODO JOGO — OTIMIZAÇÕES REAIS + GPU POR JOGO + AUTOMAÇÃO SURFACE
     // =========================================================================
     fn ui_gaming(&mut self, ui: &mut Ui, p: &Palette) {
-        // Calm Wintoys Segmented Sub-Tab Switcher
+        // Seletor segmentado Apple HIG
         ui.horizontal_wrapped(|ui| {
             egui::Frame::new()
                 .fill(p.bg_card)
-                .stroke(Stroke::new(1.0_f32, p.border))
+                .stroke(Stroke::NONE)
                 .corner_radius(CornerRadius::same(9))
                 .inner_margin(Margin::same(3))
                 .show(ui, |ui| {
@@ -2982,10 +2963,7 @@ impl SurfaceGuiApp {
                             .color(if active { p.accent_text } else { p.text_primary }),
                     )
                     .fill(if active { p.accent } else { p.bg_elevated })
-                    .stroke(Stroke::new(
-                        1.0_f32,
-                        if active { p.accent } else { p.border },
-                    ))
+                    .stroke(Stroke::NONE)
                     .corner_radius(CornerRadius::same(7));
 
                     let hover = if pr.id == "quarter" && !pr.is_exact_fraction {
@@ -3178,14 +3156,7 @@ impl SurfaceGuiApp {
                 } else {
                     p.bg_elevated
                 })
-                .stroke(Stroke::new(
-                    1.0_f32,
-                    if self.show_running_apps {
-                        p.accent
-                    } else {
-                        p.border_strong
-                    },
-                ))
+                .stroke(Stroke::NONE)
                 .corner_radius(CornerRadius::same(7))
                 .min_size(Vec2::new(0.0, 29.0));
                 if ui
@@ -3316,14 +3287,7 @@ impl SurfaceGuiApp {
                             } else {
                                 p.bg_elevated
                             })
-                            .stroke(Stroke::new(
-                                1.0_f32,
-                                if needs_restart {
-                                    p.amber
-                                } else {
-                                    p.border_strong
-                                },
-                            ))
+                            .stroke(Stroke::NONE)
                             .corner_radius(CornerRadius::same(7));
                             if ui
                                 .add(rbtn)
@@ -3351,7 +3315,7 @@ impl SurfaceGuiApp {
                         };
                         let btn = egui::Button::new(egui::RichText::new(lbl).size(11.2).color(fg))
                             .fill(if active { col } else { p.bg_elevated })
-                            .stroke(Stroke::new(1.0_f32, if active { col } else { p.border }))
+                            .stroke(Stroke::NONE)
                             .corner_radius(CornerRadius::same(7));
                         if ui.add(btn).clicked() && !active {
                             clicked_pref = Some(pref);
@@ -3437,10 +3401,7 @@ impl SurfaceGuiApp {
                         }),
                     )
                     .fill(if is_none { p.bg_card_hover } else { Color32::TRANSPARENT })
-                    .stroke(Stroke::new(
-                        1.0_f32,
-                        if is_none { p.border_strong } else { p.border },
-                    ))
+                    .stroke(Stroke::NONE)
                     .corner_radius(CornerRadius::same(6));
                     if ui.add(none_btn).clicked() && !is_none {
                         self.cfg.game_resolutions.remove(&low_key);
@@ -3477,10 +3438,7 @@ impl SurfaceGuiApp {
                             }),
                         )
                         .fill(if selected { p.cyan } else { p.bg_elevated })
-                        .stroke(Stroke::new(
-                            1.0_f32,
-                            if selected { p.cyan } else { p.border },
-                        ))
+                        .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(6));
                         if ui.add(btn).on_hover_text(&pr.detail).clicked() {
                             let restore_keep = current_rule
@@ -3590,7 +3548,7 @@ impl SurfaceGuiApp {
                                 .color(p.text_primary),
                         )
                         .fill(p.bg_elevated)
-                        .stroke(Stroke::new(1.0_f32, p.border_strong))
+                        .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(6));
                         if ui.add(test_btn).clicked() {
                             let (w, h) = (rule.width, rule.height);
@@ -3968,7 +3926,7 @@ impl SurfaceGuiApp {
     // PAGE 3: MODO GOD — CLEAN POWER-USER HUB + WINDOWS GODMODE LAUNCHER
     // =========================================================================
     fn ui_god(&mut self, ui: &mut Ui, p: &Palette) {
-        // Quick GodMaster Launcher & Power Actions (calm Wintoys card, no loud banner!)
+        // Quick GodMaster Launcher & Power Actions (caixa agrupada Apple HIG)
         glass_card(ui, p, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -4341,13 +4299,13 @@ impl SurfaceGuiApp {
         ui.add_space(10.0);
 
         // Card 2: MODO TUDO NA GTX (Off by default + explicit warning + 1-click restore)
-        let card_border = if self.cfg.gpu_modo_tudo { p.amber } else { p.border };
+        let card_border = if self.cfg.gpu_modo_tudo { Stroke::new(1.0_f32, p.amber) } else { Stroke::NONE }; // borda só = aviso ligado
         let card_w = (ui.available_width() - 30.0).max(160.0);
         egui::Frame::new()
             .fill(p.bg_card)
-            .stroke(Stroke::new(1.0_f32, card_border))
-            .corner_radius(CornerRadius::same(11))
-            .inner_margin(Margin::same(15))
+            .stroke(card_border)
+            .corner_radius(CornerRadius::same(10))
+            .inner_margin(Margin::symmetric(16, 12))
             .show(ui, |ui| {
                 ui.set_min_width(card_w);
                 ui.horizontal(|ui| {
@@ -4578,10 +4536,10 @@ impl SurfaceGuiApp {
             );
             ui.add_space(10.0);
 
-            // Clean Wintoys 4-Way Thermal/Power Segmented Control
+            // Seletor segmentado térmico/energia Apple HIG
             egui::Frame::new()
                 .fill(p.bg_elevated)
-                .stroke(Stroke::new(1.0_f32, p.border))
+                .stroke(Stroke::NONE)
                 .corner_radius(CornerRadius::same(9))
                 .inner_margin(Margin::same(3))
                 .show(ui, |ui| {
@@ -4930,7 +4888,7 @@ impl SurfaceGuiApp {
     fn ui_tools_and_logs(&mut self, ui: &mut Ui, p: &Palette) {
         egui::Frame::new()
             .fill(p.bg_card)
-            .stroke(Stroke::new(1.0_f32, p.border))
+            .stroke(Stroke::NONE)
             .corner_radius(CornerRadius::same(9))
             .inner_margin(Margin::same(3))
             .show(ui, |ui| {
@@ -5023,7 +4981,7 @@ impl SurfaceGuiApp {
                     }
                     egui::Frame::new()
                         .fill(p.bg_sidebar)
-                        .stroke(Stroke::new(1.0_f32, p.border))
+                        .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(10))
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
@@ -5092,7 +5050,7 @@ impl SurfaceGuiApp {
                     ui.add_space(8.0);
                     egui::Frame::new()
                         .fill(p.bg_sidebar)
-                        .stroke(Stroke::new(1.0_f32, p.border))
+                        .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(10))
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
@@ -5148,7 +5106,7 @@ impl SurfaceGuiApp {
                     if mac_setting_row_id(
                         ui,
                         "about_tema_escuro",
-                        "Tema escuro (Fluent 2)",
+                        "Tema escuro",
                         "Alterna entre a paleta escura (#1C1C1C) e a clara, atualizando a borda DWM da janela.",
                         None,
                         &mut self.cfg.tema_escuro,

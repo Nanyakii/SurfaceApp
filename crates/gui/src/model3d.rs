@@ -487,7 +487,7 @@ impl Surface3DState {
         } else {
             Color32::from_rgb(238, 241, 247)
         };
-        painter.rect_filled(rect, CornerRadius::same(10), p.bg_card);
+        painter.rect_filled(rect, CornerRadius::same(13), bg_top);
 
         let glow_color = if tel.prochot_active {
             Color32::from_rgba_unmultiplied(255, 118, 48, if p.dark { 32 } else { 24 })
