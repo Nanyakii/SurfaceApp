@@ -214,6 +214,7 @@ fn automation_settings_from_cfg(cfg: &Config) -> AutomationSettings {
         silent_when_screen_off: cfg.click_silent_when_screen_off,
         macro_134_enabled: cfg.macro_134_enabled,
         macro_134_interval_ms: cfg.macro_134_interval_ms,
+        macro_134_last_key: cfg.macro_134_last_key,
     }
 }
 
@@ -3698,12 +3699,20 @@ impl SurfaceGuiApp {
 
                 hairline(ui, p);
 
-                // Opt-in Macro 3 -> 4 -> 1 on Key 1
+                // Opt-in Macro na Tecla 1: 3 -> 4 -> ... -> ultima -> 1 (configuravel)
+                let macro_last = self.cfg.macro_134_last_key.clamp(3, 10);
+                let macro_seq_label = {
+                    let mut parts: Vec<String> = (3..=macro_last)
+                        .map(|d| if d == 10 { "0".to_string() } else { d.to_string() })
+                        .collect();
+                    parts.push("1".to_string());
+                    parts.join(" → ")
+                };
                 if mac_setting_row_id(
                     ui,
                     "auto_macro_134",
-                    "Habilitar Macro 3 → 4 → 1 na Tecla 1 (Opcional)",
-                    "Pressionar '1' alterna a sequência 3→4→1 a cada 0.1s (bloqueado automaticamente com Tela Apagada).",
+                    &format!("Habilitar Macro {macro_seq_label} na Tecla 1 (Opcional)"),
+                    &format!("Pressionar '1' alterna a sequência {} a cada 0.1s (bloqueado automaticamente com Tela Apagada).", macro_seq_label.replace(" → ", "→")),
                     if self.auto_snap.macro_134_active {
                         Some(("Rodando", p.green, p.green_soft))
                     } else {
@@ -3716,6 +3725,26 @@ impl SurfaceGuiApp {
                     self.sync_automation_cfg();
                     self.save_cfg_checked();
                 }
+
+                // Adicionar/remover teclas da sequencia (3→1 ate 3→4→5→6→7→8→9→0→1)
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("Sequência do macro: {macro_seq_label}"))
+                            .size(12.2)
+                            .color(p.text_secondary),
+                    );
+                    ui.add_space(12.0);
+                    if secondary_button(ui, "− Remover tecla", p).clicked() && macro_last > 3 {
+                        self.cfg.macro_134_last_key = macro_last - 1;
+                        self.sync_automation_cfg();
+                        self.save_cfg_checked();
+                    }
+                    if secondary_button(ui, "+ Adicionar tecla", p).clicked() && macro_last < 10 {
+                        self.cfg.macro_134_last_key = macro_last + 1;
+                        self.sync_automation_cfg();
+                        self.save_cfg_checked();
+                    }
+                });
             }
         });
     }

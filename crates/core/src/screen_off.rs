@@ -11,7 +11,7 @@
 
 use crate::to_wide;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -86,6 +86,8 @@ pub struct AutomationSettings {
     pub silent_when_screen_off: bool,
     pub macro_134_enabled: bool,
     pub macro_134_interval_ms: u32,
+    /// Ultima tecla da sequencia antes de voltar ao 1 (3..=10, onde 10 = tecla 0)
+    pub macro_134_last_key: u8,
 }
 
 impl Default for AutomationSettings {
@@ -100,8 +102,19 @@ impl Default for AutomationSettings {
             silent_when_screen_off: false,
             macro_134_enabled: false,
             macro_134_interval_ms: 100,
+            macro_134_last_key: 4,
         }
     }
+}
+
+/// Sequencia de VKs do macro da tecla 1: 3, 4, ..., ultima, e volta ao 1.
+/// `last_key` e limitado a 3..=10 (10 representa a tecla 0).
+/// Ex.: 3 -> [3, 1]; 4 -> [3, 4, 1]; 10 -> [3, 4, 5, 6, 7, 8, 9, 0, 1].
+pub fn macro_134_sequence(last_key: u8) -> Vec<u16> {
+    let last = last_key.clamp(3, 10);
+    let mut seq: Vec<u16> = (3..=last).map(|d| if d == 10 { 0x30 } else { 0x30 + d as u16 }).collect();
+    seq.push(0x31); // volta ao 1
+    seq
 }
 
 #[derive(Debug, Clone, Default)]
@@ -137,6 +150,7 @@ struct SharedState {
     silent_when_screen_off: AtomicBool,
     macro_134_enabled: AtomicBool,
     macro_134_interval_ms: AtomicU32,
+    macro_134_last_key: AtomicU8,
 
     // Runtime action requests & states
     req_toggle_screen: AtomicBool,
@@ -365,6 +379,7 @@ impl ScreenAutomationHandle {
             silent_when_screen_off: AtomicBool::new(initial.silent_when_screen_off),
             macro_134_enabled: AtomicBool::new(initial.macro_134_enabled),
             macro_134_interval_ms: AtomicU32::new(initial.macro_134_interval_ms.clamp(25, 10_000)),
+            macro_134_last_key: AtomicU8::new(initial.macro_134_last_key.clamp(3, 10)),
             req_toggle_screen: AtomicBool::new(false),
             req_enter_screen_off: AtomicBool::new(false),
             req_wake_screen: AtomicBool::new(false),
@@ -440,6 +455,11 @@ impl ScreenAutomationHandle {
         self.shared
             .macro_134_interval_ms
             .store(s.macro_134_interval_ms.clamp(25, 10_000), Ordering::Relaxed);
+        let last_key = s.macro_134_last_key.clamp(3, 10);
+        if self.shared.macro_134_last_key.swap(last_key, Ordering::Relaxed) != last_key {
+            // Sequencia mudou: recomeca do 3 na proxima execucao
+            self.shared.macro_134_reset.store(true, Ordering::Release);
+        }
     }
 
     pub fn enter_screen_off(&self) {
@@ -670,7 +690,6 @@ fn worker_loop(st: Arc<SharedState>) {
     let mut t_cursor = Instant::now();
     let mut t_pos = Instant::now();
     let mut t_macro = Instant::now();
-    let seq_134: [u16; 3] = [0x33, 0x34, 0x31]; // 3 -> 4 -> 1
     let mut idx_134: usize = 0;
 
     while !st.stop_flag.load(Ordering::Acquire) {
@@ -828,7 +847,8 @@ fn worker_loop(st: Arc<SharedState>) {
         if !screen_off && st.macro_134_active.load(Ordering::Relaxed) {
             let interval_ms = st.macro_134_interval_ms.load(Ordering::Relaxed) as u64;
             if t_macro.elapsed() >= Duration::from_millis(interval_ms) {
-                press_key(seq_134[idx_134]);
+                let seq_134 = macro_134_sequence(st.macro_134_last_key.load(Ordering::Relaxed));
+                press_key(seq_134[idx_134 % seq_134.len()]);
                 idx_134 = (idx_134 + 1) % seq_134.len();
                 t_macro = Instant::now();
             }

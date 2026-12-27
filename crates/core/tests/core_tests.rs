@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use surfaceapp_core::config::Config;
-use surfaceapp_core::screen_off::{AutomationSettings, ScreenAutomationHandle};
+use surfaceapp_core::screen_off::{macro_134_sequence, AutomationSettings, ScreenAutomationHandle};
 use surfaceapp_core::{battery, gaming, god, gpu_prefs, gtx, power};
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -41,6 +41,7 @@ fn test_config_v030_backwards_compatibility() {
     assert!(!cfg.screen_off_physical_panel);
     assert!(!cfg.game_automation_enabled);
     assert!(!cfg.macro_134_enabled);
+    assert_eq!(cfg.macro_134_last_key, 4, "sequencia padrao 3->4->1");
     assert_eq!(cfg.click_cursor_interval_ms, 50);
     assert_eq!(cfg.click_pos_interval_ms, 60_000);
 }
@@ -314,6 +315,7 @@ fn test_screen_automation_lifecycle_and_safe_drop() {
         silent_when_screen_off: false,
         macro_134_enabled: false,
         macro_134_interval_ms: 0,
+        macro_134_last_key: 4,
     });
 
     std::thread::sleep(Duration::from_millis(120));
@@ -335,6 +337,7 @@ fn test_screen_automation_lifecycle_and_safe_drop() {
         silent_when_screen_off: true,
         macro_134_enabled: false,
         macro_134_interval_ms: 100,
+        macro_134_last_key: 4,
     });
     handle.stop_all_macros();
 
@@ -1869,4 +1872,21 @@ fn test_god_restore_all_clears_backups_without_reinserting() {
     }
     let _ = std::fs::remove_dir_all(&tmp);
     std::env::remove_var("SURFACEAPP_COMMON_DIR");
+}
+
+#[test]
+fn test_macro_134_sequence_add_remove_keys() {
+    // VKs: '0'=0x30, '1'=0x31, '3'=0x33, ...
+    assert_eq!(macro_134_sequence(3), vec![0x33, 0x31]); // 3 -> 1
+    assert_eq!(macro_134_sequence(4), vec![0x33, 0x34, 0x31]); // 3 -> 4 -> 1
+    assert_eq!(macro_134_sequence(5), vec![0x33, 0x34, 0x35, 0x31]); // 3 -> 4 -> 5 -> 1
+    assert_eq!(macro_134_sequence(6), vec![0x33, 0x34, 0x35, 0x36, 0x31]);
+    assert_eq!(macro_134_sequence(7), vec![0x33, 0x34, 0x35, 0x36, 0x37, 0x31]);
+    assert_eq!(
+        macro_134_sequence(10),
+        vec![0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x30, 0x31]
+    ); // 3..9 -> 0 -> 1
+    // Fora da faixa limita em 3..=10
+    assert_eq!(macro_134_sequence(0), macro_134_sequence(3));
+    assert_eq!(macro_134_sequence(99), macro_134_sequence(10));
 }

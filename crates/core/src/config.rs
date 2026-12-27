@@ -112,6 +112,10 @@ fn default_kbd_led_level() -> u8 {
     2
 }
 
+fn default_macro_134_last_key() -> u8 {
+    4
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum HomeWidgetKind {
     CoolMode,
@@ -263,6 +267,10 @@ pub struct Config {
     pub macro_134_enabled: bool,
     /// Intervalo do macro 3->4->1 em ms (padrao 100 ms)
     pub macro_134_interval_ms: u32,
+    /// Ultima tecla numerica da sequencia do macro antes de voltar ao 1.
+    /// 3 = 3->1, 4 = 3->4->1 (padrao), 5 = 3->4->5->1, ..., 10 = 3->4->5->6->7->8->9->0->1
+    #[serde(default = "default_macro_134_last_key")]
+    pub macro_134_last_key: u8,
     /// Backups de valores originais dos ajustes da aba Jogo / God
     pub tweak_backups: BTreeMap<String, String>,
 
@@ -334,6 +342,7 @@ impl Default for Config {
             click_silent_when_screen_off: false,
             macro_134_enabled: false,
             macro_134_interval_ms: 100,
+            macro_134_last_key: default_macro_134_last_key(),
             tweak_backups: BTreeMap::new(),
             game_res_auto_enabled: true,
             game_resolutions: BTreeMap::new(),
